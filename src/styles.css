@@ -30,6 +30,22 @@
  */
 
 @theme inline {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora", "IBM Plex Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-navy: var(--navy);
+  --color-navy-raised: var(--navy-raised);
+  --color-navy-foreground: var(--navy-foreground);
+  --color-navy-muted: var(--navy-muted);
+  --color-route-alt-1: var(--route-alt-1);
+  --color-route-alt-2: var(--route-alt-2);
+  --shadow-panel: 0 1px 2px oklch(0.22 0.05 262 / 6%), 0 12px 32px -12px oklch(0.22 0.05 262 / 22%);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -73,26 +89,38 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  --radius: 0.75rem;
+  --background: oklch(0.972 0.006 255);
+  --foreground: oklch(0.2 0.045 262);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.2 0.045 262);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
+  --popover-foreground: oklch(0.2 0.045 262);
+  --primary: oklch(0.52 0.19 262);
+  --primary-foreground: oklch(0.99 0.003 255);
+  --primary-soft: oklch(0.95 0.03 262);
+  --secondary: oklch(0.955 0.01 255);
+  --secondary-foreground: oklch(0.26 0.05 262);
+  --muted: oklch(0.955 0.01 255);
+  --muted-foreground: oklch(0.47 0.035 260);
+  --accent: oklch(0.95 0.03 262);
+  --accent-foreground: oklch(0.3 0.1 262);
+  --destructive: oklch(0.56 0.22 27);
+  --destructive-foreground: oklch(0.985 0.003 255);
+  --success: oklch(0.55 0.14 155);
+  --success-soft: oklch(0.95 0.045 155);
+  --warning: oklch(0.68 0.17 55);
+  --warning-soft: oklch(0.96 0.05 75);
+  --warning-foreground: oklch(0.42 0.11 50);
+  --navy: oklch(0.215 0.05 262);
+  --navy-raised: oklch(0.285 0.06 262);
+  --navy-foreground: oklch(0.97 0.008 255);
+  --navy-muted: oklch(0.72 0.035 258);
+  --route-alt-1: oklch(0.55 0.17 305);
+  --route-alt-2: oklch(0.58 0.11 195);
+  --border: oklch(0.915 0.012 255);
+  --input: oklch(0.88 0.016 255);
+  --ring: oklch(0.52 0.19 262);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -154,3 +182,59 @@
     color: var(--color-foreground);
   }
 }
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+  }
+}
+
+/* ---------- Map (Leaflet) ---------- */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: oklch(0.93 0.01 255);
+}
+.leaflet-tile-pane {
+  filter: saturate(0.55) contrast(0.96) brightness(1.03);
+}
+.st-edge { stroke: var(--navy); stroke-opacity: 0.38; stroke-width: 3; fill: none; }
+.st-edge--perturbed { stroke: var(--warning); stroke-opacity: 0.95; stroke-width: 5; stroke-dasharray: 2 9; }
+.st-edge--closed { stroke: var(--muted-foreground); stroke-opacity: 0.6; stroke-width: 4; stroke-dasharray: 4 10; }
+.st-edge:hover { stroke-opacity: 0.9; }
+.st-route-casing { stroke: var(--card); stroke-width: 10; stroke-opacity: 0.95; fill: none; }
+.st-route { stroke-width: 5.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.st-route--0 { stroke: var(--primary); }
+.st-route--1 { stroke: var(--route-alt-1); }
+.st-route--2 { stroke: var(--route-alt-2); }
+.st-route--dim { stroke-width: 4; stroke-opacity: 0.75; stroke-dasharray: 1 9; }
+
+.st-pin {
+  display: grid; place-items: center; width: 100%; height: 100%;
+  color: var(--card); background: var(--pin); border: 2px solid var(--card);
+  border-radius: 10px; box-shadow: 0 2px 8px oklch(0.2 0.05 262 / 35%);
+  transition: transform 0.15s ease;
+}
+.st-pin--round { border-radius: 999px; }
+.st-pin--selected { transform: scale(1.18); box-shadow: 0 0 0 4px color-mix(in oklab, var(--pin) 35%, transparent), 0 2px 8px oklch(0.2 0.05 262 / 35%); }
+.st-pin--endpoint { box-shadow: 0 0 0 4px color-mix(in oklab, var(--pin) 30%, transparent), 0 2px 10px oklch(0.2 0.05 262 / 40%); }
+.st-pin--port { --pin: oklch(0.36 0.11 262); }
+.st-pin--entrepot { --pin: oklch(0.5 0.13 235); }
+.st-pin--centre { --pin: oklch(0.52 0.12 195); }
+.st-pin--entreprise { --pin: oklch(0.45 0.03 260); }
+.st-pin--fournisseur { --pin: oklch(0.5 0.16 305); }
+.st-pin--distributeur { --pin: oklch(0.55 0.14 155); }
+.st-pin--vehicule { --pin: oklch(0.68 0.17 55); border-radius: 999px; }
+.st-pin--vehicule-off { --pin: oklch(0.62 0.02 260); border-radius: 999px; }
+.st-pin--live { --pin: var(--primary); border-radius: 999px; animation: st-pulse 1.6s ease-out infinite; }
+@keyframes st-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 55%, transparent); }
+  100% { box-shadow: 0 0 0 16px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .st-pin--live { animation: none; } }
+
+.leaflet-tooltip.st-tip {
+  border: 0; border-radius: 8px; padding: 5px 9px; font-size: 12px; font-weight: 500;
+  color: var(--navy-foreground); background: var(--navy); box-shadow: var(--shadow-panel);
+}
+.leaflet-tooltip.st-tip::before { display: none; }
+.leaflet-tooltip.st-tip--end { background: var(--card); color: var(--foreground); font-weight: 600; }

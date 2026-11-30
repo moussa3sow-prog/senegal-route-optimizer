@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## SAMA-TRADE
+- Graph algorithms live in `src/lib/dijkstra.ts` (pure, no app imports); business weighting in `src/lib/routing.ts`. Why: the map must display exactly the weights the algorithm ran on.
+- Demo data lives in `src/data/network.ts`; road polylines in `src/data/road-geometries.json`, imported only from `src/components/map/` (lazy, client-only). Why: keeps Leaflet and geometry out of the server bundle.
+- Road geometry is pre-fetched, never requested at runtime. Why: the demo must not depend on an external routing service.
+- Leaflet line and marker colours come from CSS classes in `src/styles.css`, not inline colours. Why: design tokens stay the single source.
