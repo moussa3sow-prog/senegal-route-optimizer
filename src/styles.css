@@ -206,6 +206,11 @@
 .st-route--0 { stroke: var(--primary); }
 .st-route--1 { stroke: var(--route-alt-1); }
 .st-route--2 { stroke: var(--route-alt-2); }
+.st-route--done { stroke: var(--success); stroke-width: 6.5; }
+.st-cand { stroke: var(--route-alt-1); stroke-width: 7; stroke-opacity: 0.9; stroke-dasharray: 2 12; stroke-linecap: round; fill: none; cursor: pointer; }
+.st-cand--chosen { stroke: var(--primary); stroke-width: 8; stroke-opacity: 1; stroke-dasharray: 14 12; animation: st-dash 1s linear infinite; }
+@keyframes st-dash { to { stroke-dashoffset: -26; } }
+@media (prefers-reduced-motion: reduce) { .st-cand--chosen { animation: none; } }
 .st-route--dim { stroke-width: 4; stroke-opacity: 0.75; stroke-dasharray: 1 9; }
 
 .st-pin {
@@ -238,3 +243,5 @@
 }
 .leaflet-tooltip.st-tip::before { display: none; }
 .leaflet-tooltip.st-tip--end { background: var(--card); color: var(--foreground); font-weight: 600; }
+.leaflet-tooltip.st-tip--cand { background: var(--card); color: var(--foreground); font-family: var(--font-mono); border: 1px solid var(--border); }
+.leaflet-tooltip.st-tip--chosen { background: var(--primary); color: var(--primary-foreground); font-family: var(--font-mono); font-weight: 600; }

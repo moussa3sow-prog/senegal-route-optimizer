@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EDGES, VEHICLES } from "@/data/network";
 import { dijkstra, kShortestPaths, NegativeWeightError, pathTo, type Graph } from "@/lib/dijkstra";
-import { computeRoutes, edgeMetrics, eligibleVehicles } from "@/lib/routing";
+import { computeRoutes, decisionAt, edgeMetrics, eligibleVehicles } from "@/lib/routing";
 
 const arc = (from: string, to: string, weight: number) => ({ id: `${from}>${to}`, from, to, weight, edgeId: `${from}-${to}` });
 const truck = VEHICLES.find((v) => v.id === "CAM-01")!;
@@ -57,5 +57,31 @@ describe("Itinéraires Dakar → Kaolack", () => {
 
   it("proposes only available vehicles with enough capacity, cheapest first", () => {
     expect(eligibleVehicles(VEHICLES, 9.5).map((v) => v.id)).toEqual(["CAM-01", "CAM-02", "CAM-07"]);
+  });
+});
+
+describe("Décision à chaque sommet", () => {
+  const base = { destination: "kao", criterion: "cost" as const, vehicle: truck };
+
+  it("totals each way out as the segment plus Dijkstra's remaining cost, cheapest first", () => {
+    const [best] = computeRoutes({ origin: "dkr", ...base, active: [] });
+    const firstLeg = best!.legs[0]!.cost;
+    const options = decisionAt({ node: "dia", visited: ["dkr"], ...base, active: [] });
+    expect(options.map((o) => o.to)).toEqual(["mbo", "thi"]);
+    expect(options[0]!.total).toBe(best!.cost - firstLeg);
+    expect(options[0]!.total).toBe(options[0]!.weight + options[0]!.remaining!);
+    expect(options[0]!.nodes).toEqual(["mbo", "fat", "kao"]);
+  });
+
+  it("never proposes a vertex already visited", () => {
+    const options = decisionAt({ node: "mbo", visited: ["dkr", "dia"], ...base, active: [] });
+    expect(options.map((o) => o.to).sort()).toEqual(["fat", "thi"]);
+    for (const o of options) expect(o.nodes).not.toContain("dia");
+  });
+
+  it("gives a closed road no total, so it cannot be chosen", () => {
+    const options = decisionAt({ node: "mbo", visited: ["dkr", "dia"], ...base, active: ["p-ferme"] });
+    expect(options.find((o) => o.to === "fat")!.total).toBeNull();
+    expect(options[0]!.to).toBe("thi");
   });
 });

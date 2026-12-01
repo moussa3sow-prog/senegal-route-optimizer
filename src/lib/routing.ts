@@ -7,7 +7,7 @@ import {
   type RoadEdge,
   type Vehicle,
 } from "@/data/network";
-import { kShortestPaths, type Arc, type Graph } from "@/lib/dijkstra";
+import { dijkstra, kShortestPaths, pathTo, type Arc, type Graph } from "@/lib/dijkstra";
 
 export type Criterion = "cost" | "distance" | "duration";
 
@@ -103,6 +103,69 @@ export function computeRoutes(input: {
   });
 }
 
+/** One way out of a vertex during live navigation: the segment itself plus Dijkstra's best continuation. */
+export type Candidate = {
+  to: string;
+  edgeId: string;
+  leg: Leg;
+  /** Segment value in the chosen criterion. */
+  weight: number;
+  /** Dijkstra cost from `to` to the destination, null when closed or a dead end. */
+  remaining: number | null;
+  total: number | null;
+  /** Vertices after the current one, ending at the destination. */
+  nodes: string[];
+  /** Edges travelled, the segment first. */
+  edgeIds: string[];
+  km: number;
+  minutes: number;
+  cost: number;
+  stats: { extractions: number; relaxations: number };
+};
+
+/**
+ * The decision at a vertex: for every neighbour not yet visited, segment weight + Dijkstra from that
+ * neighbour to the destination (visited vertices blocked, so the truck never loops). Cheapest first.
+ */
+export function decisionAt(input: {
+  node: string;
+  destination: string;
+  visited: readonly string[];
+  criterion: Criterion;
+  vehicle: Vehicle;
+  active: readonly string[];
+}): Candidate[] {
+  const graph = buildGraph(input.criterion, input.vehicle, input.active);
+  const blocked = new Set([...input.visited, input.node]);
+  const out: Candidate[] = [];
+  for (const edge of EDGES) {
+    if (edge.a !== input.node && edge.b !== input.node) continue;
+    const to = edge.a === input.node ? edge.b : edge.a;
+    if (blocked.has(to)) continue;
+    const m = edgeMetrics(edge, input.vehicle, input.active);
+    const weight = weightOf(m, input.criterion);
+    const result = m.closed ? null : dijkstra(graph, to, { nodes: blocked });
+    const rest = result ? pathTo(result, to, input.destination) : null;
+    const all = [m, ...(rest?.arcs ?? []).map((arc) => edgeMetrics(EDGES.find((e) => e.id === arc.edgeId)!, input.vehicle, input.active))];
+    const sum = (pick: (x: EdgeMetrics) => number) => all.reduce((s, x) => s + pick(x), 0);
+    out.push({
+      to,
+      edgeId: edge.id,
+      leg: { ...m, edgeId: edge.id, from: input.node, to, road: edge.road },
+      weight,
+      remaining: rest ? rest.cost : null,
+      total: rest ? weight + rest.cost : null,
+      nodes: rest ? rest.nodes : [to],
+      edgeIds: [edge.id, ...(rest?.arcs ?? []).map((arc) => arc.edgeId)],
+      km: sum((x) => x.km),
+      minutes: sum((x) => x.minutes),
+      cost: sum((x) => x.cost),
+      stats: result?.stats ?? { extractions: 0, relaxations: 0 },
+    });
+  }
+  return out.sort((a, b) => (a.total ?? Infinity) - (b.total ?? Infinity));
+}
+
 /** Vehicles allowed to carry a load: available and large enough, cheapest rate first. */
 export function eligibleVehicles(vehicles: readonly Vehicle[], weightT: number): Vehicle[] {
   return vehicles
@@ -119,3 +182,5 @@ export const fmtDuration = (minutes: number) => {
   const m = Math.round(minutes % 60);
   return h === 0 ? `${m}\u00a0min` : `${h}\u00a0h\u00a0${String(m).padStart(2, "0")}`;
 };
+export const fmtCriterion = (value: number, criterion: Criterion) =>
+  criterion === "cost" ? fmtFcfa(value) : criterion === "distance" ? fmtKm(value) : fmtDuration(value);

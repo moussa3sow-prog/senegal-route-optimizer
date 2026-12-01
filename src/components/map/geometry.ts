@@ -21,10 +21,11 @@ export function pathLine(nodes: string[], edgeIds: string[]): LatLng[] {
   return line;
 }
 
-/** Point at a fraction (0..1) of a polyline's length. */
-export function pointAt(line: LatLng[], fraction: number): LatLng | null {
+/** The part of a polyline from its start up to a fraction (0..1) of its length. */
+export function sliceLine(line: LatLng[], fraction: number): LatLng[] {
   const first = line[0];
-  if (!first) return null;
+  if (!first || fraction <= 0) return first ? [first] : [];
+  if (fraction >= 1) return line;
   const lengths: number[] = [];
   let total = 0;
   for (let i = 1; i < line.length; i++) {
@@ -34,16 +35,19 @@ export function pointAt(line: LatLng[], fraction: number): LatLng | null {
     lengths.push(d);
     total += d;
   }
-  let target = Math.min(1, Math.max(0, fraction)) * total;
+  let target = fraction * total;
+  const out: LatLng[] = [first];
   for (let i = 0; i < lengths.length; i++) {
     const d = lengths[i]!;
+    const a = line[i]!;
+    const b = line[i + 1]!;
     if (target <= d) {
-      const a = line[i]!;
-      const b = line[i + 1]!;
       const t = d === 0 ? 0 : target / d;
-      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      return out;
     }
+    out.push(b);
     target -= d;
   }
-  return line[line.length - 1] ?? first;
+  return out;
 }

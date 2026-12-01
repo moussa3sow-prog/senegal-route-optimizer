@@ -8,7 +8,7 @@ import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from "reac
 
 import { EDGES, ENTITIES, HUBS, VEHICLES } from "@/data/network";
 
-import { edgeLine, pathLine, pointAt, type LatLng } from "./geometry";
+import { edgeLine, pathLine, sliceLine, type LatLng } from "./geometry";
 import type { LogisticsMapProps } from "./types";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -50,13 +50,44 @@ function FitRoute({ line, fitKey }: { line: LatLng[]; fitKey: string }) {
   return null;
 }
 
+/** During navigation: frame the ways out while a decision is pending, otherwise keep the truck centred. */
+function NavCamera({ position, follow, focus, focusKey }: { position: LatLng | null; follow: boolean; focus: LatLng[]; focusKey: string }) {
+  const map = useMap();
+  const deciding = focus.length > 1;
+  useEffect(() => {
+    if (follow && focus.length > 1) map.fitBounds(L.latLngBounds(focus), { padding: [70, 70], maxZoom: 10 });
+    // Reframe once per decision, not on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, focusKey, follow]);
+  const lat = position?.[0];
+  const lng = position?.[1];
+  useEffect(() => {
+    if (!follow || deciding || lat === undefined || lng === undefined) return;
+    map.setView([lat, lng], Math.max(map.getZoom(), 10), { animate: false });
+  }, [map, follow, deciding, lat, lng]);
+  return null;
+}
+
 export default function LogisticsMap(props: LogisticsMapProps) {
-  const { layers, edges, routes, selectedRoute, origin, destination, selected, onSelect, onPickRoute, truck } = props;
+  const { layers, edges, routes, selectedRoute, origin, destination, selected, onSelect, onPickRoute, nav, onPickCandidate } = props;
 
   const routeLines = useMemo(() => routes.map((r) => pathLine(r.nodes, r.edgeIds)), [routes]);
   const activeLine = routeLines[selectedRoute] ?? [];
   const fitKey = `${origin}>${destination}:${routes[selectedRoute]?.nodes.join("-") ?? ""}`;
-  const truckPosition = truck ? pointAt(activeLine, truck.progress) : null;
+
+  const navKey = nav ? `${nav.nodes.join("-")}|${nav.edgeIds.join(",")}` : "";
+  const navLine = useMemo(() => (nav ? pathLine(nav.nodes, nav.edgeIds) : []), // eslint-disable-next-line react-hooks/exhaustive-deps
+    [navKey]);
+  const doneLegs = nav?.doneLegs ?? 0;
+  const travelled = useMemo(() => (nav ? pathLine(nav.nodes.slice(0, doneLegs + 1), nav.edgeIds.slice(0, doneLegs)) : []), // eslint-disable-next-line react-hooks/exhaustive-deps
+    [navKey, doneLegs]);
+  const currentLeg = useMemo(() => (nav && nav.edgeIds[doneLegs] ? pathLine(nav.nodes.slice(doneLegs, doneLegs + 2), [nav.edgeIds[doneLegs]!]) : []), // eslint-disable-next-line react-hooks/exhaustive-deps
+    [navKey, doneLegs]);
+  const doneLine = nav ? [...travelled, ...(nav.t > 0 ? sliceLine(currentLeg, nav.t) : [])] : [];
+  const startHub = nav ? HUBS.find((h) => h.id === nav.nodes[0]) : undefined;
+  const truckPosition: LatLng | null = nav ? (doneLine[doneLine.length - 1] ?? navLine[0] ?? (startHub ? [startHub.lat, startHub.lng] : null)) : null;
+  const focus = useMemo(() => (nav ? nav.candidates.flatMap((c) => edgeLine(c.edgeId)) : []), // eslint-disable-next-line react-hooks/exhaustive-deps
+    [nav?.viewKey, nav?.candidates.length]);
   const isSelected = (kind: string, id: string) => selected?.kind === kind && selected.id === id;
 
   return (
@@ -65,7 +96,7 @@ export default function LogisticsMap(props: LogisticsMapProps) {
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
       />
-      <FitRoute line={activeLine} fitKey={fitKey} />
+      {nav ? <NavCamera position={truckPosition} follow={nav.follow} focus={focus} focusKey={nav.viewKey} /> : <FitRoute line={activeLine} fitKey={fitKey} />}
 
       {layers.reseau &&
         EDGES.map((edge) => {
@@ -81,7 +112,7 @@ export default function LogisticsMap(props: LogisticsMapProps) {
         })}
 
       {routeLines.map((line, i) =>
-        i === selectedRoute ? null : (
+        nav || i === selectedRoute ? null : (
           <Polyline
             key={`alt-${i}-${routes[i]?.nodes.join("-")}`}
             positions={line}
@@ -90,7 +121,30 @@ export default function LogisticsMap(props: LogisticsMapProps) {
           />
         ),
       )}
-      {activeLine.length > 1 && (
+      {nav && navLine.length > 1 && (
+        <>
+          <Polyline key={`nav-casing-${navKey}`} positions={navLine} pathOptions={{ className: "st-route-casing", interactive: false }} />
+          <Polyline
+            key={`nav-plan-${navKey}-${nav.deciding}`}
+            positions={navLine}
+            pathOptions={{ className: `st-route st-route--0${nav.deciding ? " st-route--dim" : ""}`, interactive: false }}
+          />
+        </>
+      )}
+      {nav && doneLine.length > 1 && <Polyline positions={doneLine} pathOptions={{ className: "st-route st-route--done", interactive: false }} />}
+      {nav?.candidates.map((c) => (
+        <Polyline
+          key={`cand-${c.edgeId}-${c.chosen}`}
+          positions={edgeLine(c.edgeId)}
+          pathOptions={{ className: `st-cand${c.chosen ? " st-cand--chosen" : ""}` }}
+          eventHandlers={{ click: () => onPickCandidate(c.edgeId) }}
+        >
+          <Tooltip permanent direction="center" className={`st-tip ${c.chosen ? "st-tip--chosen" : "st-tip--cand"}`}>
+            {c.label}
+          </Tooltip>
+        </Polyline>
+      ))}
+      {!nav && activeLine.length > 1 && (
         <>
           <Polyline key={`casing-${fitKey}`} positions={activeLine} pathOptions={{ className: "st-route-casing", interactive: false }} />
           <Polyline
@@ -148,10 +202,10 @@ export default function LogisticsMap(props: LogisticsMapProps) {
           />
         ))}
 
-      {truck && truckPosition && (
+      {nav && truckPosition && (
         <Marker position={truckPosition} icon={pin("live", { size: 38, iconKind: "vehicule" })} zIndexOffset={1000} interactive={false}>
           <Tooltip permanent direction="right" offset={[22, 0]} className="st-tip">
-            {truck.label}
+            {nav.label}
           </Tooltip>
         </Marker>
       )}

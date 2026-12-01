@@ -1,13 +1,15 @@
 import { ClientOnly } from "@tanstack/react-router";
-import { AlertTriangle, ArrowRight, Check, Clock, Pause, Play, Route as RouteIcon, RotateCcw, Search, Trophy } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ArrowRight, Check, Clock, Navigation as NavIcon, Play, Route as RouteIcon, Search, Trophy } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { AppShell } from "@/components/AppShell";
-import type { EdgeDisplay, LayerKey, Selection } from "@/components/map/types";
+import type { EdgeDisplay, LayerKey, MapNav, Selection } from "@/components/map/types";
 import { EDGES, ENTITIES, HUBS, ORDER, PERTURBATIONS, VEHICLES, hubById } from "@/data/network";
-import { computeRoutes, edgeMetrics, eligibleVehicles, fmtDuration, fmtFcfa, fmtKm, type Criterion, type RouteOption } from "@/lib/routing";
+import { computeRoutes, edgeMetrics, eligibleVehicles, fmtCriterion, fmtDuration, fmtFcfa, fmtKm, type Criterion, type RouteOption } from "@/lib/routing";
 
 import { DetailPanel } from "./DetailPanel";
+import { NavigationPanel } from "./NavigationPanel";
+import { useNavigation } from "./useNavigation";
 
 const LogisticsMap = lazy(() => import("@/components/map/LogisticsMap"));
 
@@ -29,13 +31,11 @@ const LAYERS: { id: LayerKey; label: string; pin: string }[] = [
 ];
 
 const ROUTE_DOT = ["bg-primary", "bg-route-alt-1", "bg-route-alt-2"];
-const SIMULATION_MS = 16000;
 
 const cityPath = (route: RouteOption) => route.nodes.map((id) => hubById(id)?.city ?? id);
 const valueOf = (route: RouteOption, criterion: Criterion) =>
   criterion === "cost" ? route.cost : criterion === "distance" ? route.km : route.minutes;
-const fmtValue = (value: number, criterion: Criterion) =>
-  criterion === "cost" ? fmtFcfa(value) : criterion === "distance" ? fmtKm(value) : fmtDuration(value);
+const fmtValue = fmtCriterion;
 
 const SEARCH_INDEX: { label: string; hint: string; selection: Selection }[] = [
   ...HUBS.map((h) => ({ label: h.name, hint: h.city, selection: { kind: "hub" as const, id: h.id } })),
@@ -60,8 +60,8 @@ export function CartePage() {
   const [layers, setLayers] = useState<Record<LayerKey, boolean>>({
     port: true, entrepot: true, centre: true, entreprise: true, fournisseur: true, distributeur: true, vehicule: true, reseau: true,
   });
-  const [progress, setProgress] = useState<number | null>(null);
-  const [running, setRunning] = useState(false);
+  const [follow, setFollow] = useState(true);
+  const panelRef = useRef<HTMLElement>(null);
 
   const vehicle = VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0]!;
   const client = ENTITIES.find((e) => e.id === ORDER.clientId);
@@ -81,27 +81,32 @@ export function CartePage() {
 
   useEffect(() => {
     setPicked(0);
-    setProgress(null);
-    setRunning(false);
   }, [routesKey]);
 
-  useEffect(() => {
-    if (!running) return;
-    let frame = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      const delta = now - last;
-      last = now;
-      setProgress((p) => Math.min(1, (p ?? 0) + delta / SIMULATION_MS));
-      frame = requestAnimationFrame(tick);
+  const navigation = useNavigation({ destination, criterion, vehicle, active });
+  const { nav } = navigation;
+  const mapNav = useMemo<MapNav | null>(() => {
+    if (!nav) return null;
+    const ahead = nav.current ?? navigation.chosen;
+    const node = nav.visited[nav.visited.length - 1];
+    return {
+      nodes: [...nav.visited, ...(ahead?.nodes ?? [])],
+      edgeIds: [...nav.legs.map((l) => l.edgeId), ...(ahead?.edgeIds ?? [])],
+      doneLegs: nav.legs.length,
+      t: nav.phase === "driving" ? nav.t : 0,
+      deciding: nav.phase === "decision",
+      candidates: navigation.candidates
+        .filter((c) => c.total !== null)
+        .map((c) => ({ edgeId: c.edgeId, chosen: c.to === navigation.chosen?.to, label: `${hubById(c.to)?.city} · ${fmtCriterion(c.total ?? 0, criterion)}` })),
+      follow,
+      label: nav.phase === "decision" ? `${vehicle.id} · calcul en cours` : nav.phase === "arrived" ? `${vehicle.id} · arrivé` : `${vehicle.id} · vers ${hubById(nav.current?.to ?? "")?.city}`,
+      viewKey: `${node}:${nav.phase}`,
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [running]);
-
-  useEffect(() => {
-    if (progress !== null && progress >= 1) setRunning(false);
-  }, [progress]);
+  }, [nav, navigation.candidates, navigation.chosen, follow, vehicle.id, criterion]);
+  const pickCandidate = (edgeId: string) => {
+    const candidate = navigation.candidates.find((c) => c.edgeId === edgeId);
+    if (candidate) navigation.choose(candidate.to);
+  };
 
   const edgeDisplay = useMemo(() => {
     const out: Record<string, EdgeDisplay> = {};
@@ -126,7 +131,7 @@ export function CartePage() {
   const delta = baseline && best ? valueOf(best, criterion) - valueOf(baseline, criterion) : 0;
   const hitPerturbations = baseline ? PERTURBATIONS.filter((p) => active.includes(p.id) && baseline.edgeIds.includes(p.edgeId)) : [];
 
-  const simulationState = progress === null ? "Prête au départ" : progress >= 1 ? "Livraison terminée" : running ? "En livraison" : "En pause";
+  const simulationState = !nav ? "Prête au départ" : nav.phase === "arrived" ? "Livraison terminée" : nav.phase === "decision" ? "Calcul au sommet" : nav.paused ? "En pause" : "En livraison";
   const toggle = (id: string) => setActive((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
 
   const selectClass = "mt-1 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40";
@@ -134,7 +139,7 @@ export function CartePage() {
   return (
     <AppShell title="Carte logistique" subtitle={`Commande ${ORDER.id} · ${hubById(ORDER.originId)?.name} vers ${hubById(ORDER.destinationId)?.name}`}>
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <section aria-label="Planification de l'itinéraire" className="order-2 min-h-0 w-full flex-1 space-y-6 overflow-y-auto border-border bg-card p-4 sm:p-5 lg:order-1 lg:w-[410px] lg:flex-none lg:border-r">
+        <section ref={panelRef} aria-label="Planification de l'itinéraire" className="order-2 min-h-0 w-full flex-1 space-y-6 overflow-y-auto border-border bg-card p-4 sm:p-5 lg:order-1 lg:w-[410px] lg:flex-none lg:border-r">
           <div className="rounded-xl bg-navy p-4 text-navy-foreground">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
               <p className="truncate font-mono text-sm font-semibold">{ORDER.id}</p>
@@ -146,6 +151,11 @@ export function CartePage() {
             <p className="mt-0.5 text-xs text-navy-muted">Client : {client?.name} (fictif)</p>
           </div>
 
+          {nav && (
+            <NavigationPanel navigation={navigation} nav={nav} origin={origin} destination={destination} criterion={criterion} vehicleId={vehicle.id} follow={follow} onFollow={setFollow} />
+          )}
+
+          {!nav && (<>
           <div className="space-y-3">
             <SectionTitle>Trajet</SectionTitle>
             <div className="grid grid-cols-2 gap-3">
@@ -273,41 +283,27 @@ export function CartePage() {
               })}
             </ol>
 
-            {shown && (
+            {best && (
               <div className="rounded-xl border border-border p-3">
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold">Simulation de la livraison</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {vehicle.id} · {progress === null ? "position simulée, sans GPS réel" : `${fmtKm(shown.km * progress)} sur ${fmtKm(shown.km)}`}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 gap-1.5">
-                    {progress !== null && (
-                      <button type="button" onClick={() => { setRunning(false); setProgress(null); }} aria-label="Réinitialiser la simulation" className="grid size-9 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-muted">
-                        <RotateCcw className="size-4" />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (running) return setRunning(false);
-                        if (progress === null || progress >= 1) setProgress(0);
-                        setRunning(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                    >
-                      {running ? <Pause className="size-4" /> : <Play className="size-4" />}
-                      {running ? "Pause" : progress !== null && progress < 1 ? "Reprendre" : "Simuler"}
-                    </button>
-                  </div>
-                </div>
-                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Progression de la livraison" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((progress ?? 0) * 100)}>
-                  <div className="h-full rounded-full bg-primary" style={{ width: `${(progress ?? 0) * 100}%` }} />
-                </div>
+                <p className="text-sm font-semibold">Navigation en direct</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                  Le camion {vehicle.id} s'arrête à chaque sommet : les calculs s'affichent, vous validez le chemin, puis il roule jusqu'au sommet suivant. Position simulée, sans GPS réel.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelection(null);
+                    navigation.start(origin);
+                    panelRef.current?.scrollTo({ top: 0 });
+                  }}
+                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                >
+                  <Play className="size-4" /> Démarrer la navigation
+                </button>
               </div>
             )}
           </div>
+          </>)}
 
           <div className="space-y-3">
             <SectionTitle>Perturbations du réseau</SectionTitle>
@@ -389,7 +385,8 @@ export function CartePage() {
                   selected={selection}
                   onSelect={setSelection}
                   onPickRoute={setPicked}
-                  truck={progress === null ? null : { progress, label: `${vehicle.id} · ${Math.round(progress * 100)} %` }}
+                  nav={mapNav}
+                  onPickCandidate={pickCandidate}
                 />
               </Suspense>
             </ClientOnly>
@@ -437,7 +434,21 @@ export function CartePage() {
             </div>
           </div>
 
-          {best && (
+          {nav && (
+            <div className="pointer-events-none absolute bottom-7 left-3 z-10 max-w-[calc(100%-1.5rem)] rounded-xl border border-border bg-card px-4 py-3 shadow-panel">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                <NavIcon className="size-3.5" /> {simulationState}
+              </p>
+              <p className="mt-1 truncate text-sm font-semibold">
+                {nav.phase === "driving" && nav.current
+                  ? `${nav.current.leg.road} · ${hubById(nav.current.to)?.city} dans ${fmtKm(nav.current.leg.km * (1 - nav.t))}`
+                  : nav.phase === "decision"
+                    ? `${hubById(nav.visited[nav.visited.length - 1] ?? "")?.city} : ${navigation.candidates.length} sortie${navigation.candidates.length > 1 ? "s" : ""} comparée${navigation.candidates.length > 1 ? "s" : ""}`
+                    : `${hubById(destination)?.name}`}
+              </p>
+            </div>
+          )}
+          {!nav && best && (
             <div className="pointer-events-none absolute bottom-7 left-3 z-10 hidden rounded-xl border border-border bg-card px-4 py-3 shadow-panel sm:block">
               <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-success">
                 <Trophy className="size-3.5" /> Meilleur parcours
