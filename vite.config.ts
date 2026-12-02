@@ -9,10 +9,24 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+// GitHub Pages build (GITHUB_PAGES=true, set only by .github/workflows/deploy.yml):
+// the three pages are prerendered to static HTML under the repo sub-path, and a
+// 404.html SPA shell catches deep links. Without the variable the build is the
+// unchanged Lovable/Cloudflare build.
+const githubPages = process.env["GITHUB_PAGES"] === "true";
+
 export default defineConfig({
+  ...(githubPages ? { vite: { base: "/senegal-route-optimizer/" } } : {}),
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+    ...(githubPages
+      ? {
+          prerender: { enabled: true, crawlLinks: true, failOnError: true },
+          pages: [{ path: "/" }, { path: "/algorithme" }, { path: "/complexite" }],
+          spa: { enabled: true, prerender: { outputPath: "/404.html" } },
+        }
+      : {}),
   },
 });
