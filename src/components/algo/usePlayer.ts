@@ -15,10 +15,13 @@ export function usePlayer(
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
+  // "Next" mode: play at the normal pace, then stop by itself at the next milestone (one iteration).
+  const [untilMilestone, setUntilMilestone] = useState(false);
 
   useEffect(() => {
     setIndex(0);
     setPlaying(false);
+    setUntilMilestone(false);
   }, [resetKey]);
 
   const last = steps.length - 1;
@@ -32,9 +35,23 @@ export function usePlayer(
     }
     const step = steps[clamped];
     const wait = Math.max(30, (step ? durationOf(step) : 300) / speed);
-    const timer = setTimeout(() => setIndex((i) => Math.min(i + 1, last)), wait);
+    const timer = setTimeout(() => {
+      const nextIndex = Math.min(clamped + 1, last);
+      setIndex(nextIndex);
+      if (untilMilestone && isMilestone(steps[nextIndex]!)) {
+        setPlaying(false);
+        setUntilMilestone(false);
+      }
+    }, wait);
     return () => clearTimeout(timer);
-  }, [playing, clamped, last, speed, steps, durationOf]);
+  }, [playing, clamped, last, speed, steps, durationOf, untilMilestone, isMilestone]);
+
+  /** Plays the next iteration (Dijkstra: one extraction and its relaxations; Bellman-Ford: one pass), then stops. */
+  const playStep = useCallback(() => {
+    if (clamped >= last) return;
+    setUntilMilestone(true);
+    setPlaying(true);
+  }, [clamped, last]);
 
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(i, last))), [last]);
   const next = useCallback(
@@ -60,6 +77,7 @@ export function usePlayer(
     [steps, isMilestone],
   );
   const toggle = useCallback(() => {
+    setUntilMilestone(false);
     setPlaying((p) => {
       if (!p && clamped >= last) setIndex(0);
       return !p;
@@ -70,8 +88,10 @@ export function usePlayer(
     index: clamped,
     step: steps[clamped]!,
     playing,
+    stepping: playing && untilMilestone,
     setPlaying,
     toggle,
+    playStep,
     next,
     prev,
     go,

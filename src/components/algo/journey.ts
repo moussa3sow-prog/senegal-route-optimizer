@@ -180,6 +180,8 @@ export function useJourney(active: boolean) {
   const [speed, setSpeed] = useState(1);
   const [stepIndex, setStepIndex] = useState(0);
   const alerted = useRef(false);
+  // Step-by-step mode ("Suivant"): the clock stops at each event instead of running through.
+  const manual = useRef(false);
 
   const reset = useCallback(() => {
     setPhase("ready");
@@ -187,6 +189,7 @@ export function useJourney(active: boolean) {
     setPlaying(false);
     setStepIndex(0);
     alerted.current = false;
+    manual.current = false;
   }, []);
 
   useEffect(() => {
@@ -210,12 +213,23 @@ export function useJourney(active: boolean) {
         if (phase === "driving" && !alerted.current && next >= sc.incident.announceAt) {
           alerted.current = true;
           setPhase("alert");
+          if (manual.current) setPlaying(false);
           return sc.incident.announceAt;
         }
         if (phase === "driving" && next >= sc.decision.at) {
           setPhase("recompute");
           setStepIndex(0);
+          if (manual.current) setPlaying(false);
           return sc.decision.at;
+        }
+        if (
+          phase === "racing" &&
+          manual.current &&
+          m < sc.real.arrival &&
+          next >= sc.real.arrival
+        ) {
+          setPlaying(false);
+          return sc.real.arrival;
         }
         if (phase === "racing" && next >= end) {
           setPhase("done");
@@ -252,7 +266,36 @@ export function useJourney(active: boolean) {
     return () => clearTimeout(timer);
   }, [phase, playing, stepIndex, steps1, speed]);
 
+  /**
+   * "Suivant": move to the next event and stop there. Driving to the alert, then to the decision vertex,
+   * then one Dijkstra step per click, then the arrival of the recomputed truck, then the ghost's.
+   */
+  const stepNext = () => {
+    manual.current = true;
+    if (phase === "done") {
+      reset();
+      return;
+    }
+    if (phase === "ready") {
+      setPhase("driving");
+      setPlaying(true);
+    } else if (phase === "alert") {
+      setPhase("driving");
+      setPlaying(true);
+    } else if (phase === "recompute") {
+      setPlaying(false);
+      if (stepIndex < steps1.length - 1) setStepIndex((i) => i + 1);
+      else {
+        setPhase("racing");
+        setPlaying(true);
+      }
+    } else {
+      setPlaying(true);
+    }
+  };
+
   const start = () => {
+    manual.current = false;
     if (phase === "done") reset();
     if (phase === "ready" || phase === "done") setPhase("driving");
     setPlaying(true);
@@ -378,6 +421,7 @@ export function useJourney(active: boolean) {
     start,
     reset,
     skipToIncident,
+    stepNext,
     trucks,
     incidentVisible,
     recomputeStep,

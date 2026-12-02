@@ -7,6 +7,7 @@ import {
   Play,
   RotateCcw,
   Route,
+  StepForward,
   Timer,
 } from "lucide-react";
 
@@ -79,6 +80,14 @@ export function JourneyPanel({ journey }: { journey: Journey }) {
               {phase === "ready" ? "Départ" : phase === "done" ? "Rejouer" : "Reprendre"}
             </button>
           )}
+          <button
+            type="button"
+            onClick={journey.stepNext}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary-soft px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/15"
+            title="Avance jusqu'à l'événement suivant, puis s'arrête · touche N"
+          >
+            <StepForward className="size-4" /> Suivant
+          </button>
           <button
             type="button"
             onClick={journey.skipToIncident}

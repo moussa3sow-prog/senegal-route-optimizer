@@ -165,6 +165,7 @@ export function AlgoPage() {
         }
         if (e.key === "Home") return journey.reset();
         if (e.key.toLowerCase() === "a") return journey.skipToIncident();
+        if (e.key.toLowerCase() === "n") return journey.stepNext();
       }
       if (e.key === " ") {
         e.preventDefault();
@@ -180,7 +181,8 @@ export function AlgoPage() {
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         player.prev(e.shiftKey);
-      } else if (e.key === "Home") player.go(0);
+      } else if (e.key.toLowerCase() === "n") player.playStep();
+      else if (e.key === "Home") player.go(0);
       else if (e.key === "End") player.go(player.last);
       else if (e.key.toLowerCase() === "g") setGraphView((v) => !v);
       else if (e.key.toLowerCase() === "d") setAlgo("dijkstra");
@@ -597,6 +599,15 @@ export function AlgoPage() {
                         ? "Rejouer"
                         : "Reprendre"}
                 </button>
+                <button
+                  type="button"
+                  onClick={journey.stepNext}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary-soft px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/15"
+                  title="Avance jusqu'à l'événement suivant, puis s'arrête · N"
+                >
+                  <StepForward className="size-4" />
+                  {journey.phase === "done" ? "Recommencer" : "Suivant"}
+                </button>
                 <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
                 <div
                   role="radiogroup"
@@ -653,8 +664,34 @@ export function AlgoPage() {
                   aria-label={player.playing ? "Pause" : "Lecture"}
                   title="Lecture / pause · Espace"
                 >
-                  {player.playing ? <Pause className="size-4" /> : <Play className="size-4" />}
-                  {player.playing ? "Pause" : index === 0 ? "Lancer" : "Lecture"}
+                  {player.playing && !player.stepping ? (
+                    <Pause className="size-4" />
+                  ) : (
+                    <Play className="size-4" />
+                  )}
+                  {player.playing && !player.stepping
+                    ? "Pause"
+                    : index === 0
+                      ? "Lancer"
+                      : "Lecture"}
+                </button>
+                <button
+                  type="button"
+                  onClick={player.playStep}
+                  disabled={index >= player.last || player.stepping}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary-soft px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/15 disabled:opacity-50"
+                  title={
+                    algo === "dijkstra"
+                      ? "Joue l'itération suivante (une extraction et ses relâchements), puis s'arrête · N"
+                      : "Joue la passe suivante, puis s'arrête · N"
+                  }
+                >
+                  <StepForward className="size-4" />
+                  {player.stepping
+                    ? "En cours…"
+                    : algo === "dijkstra"
+                      ? "Suivant : itération"
+                      : "Suivant : passe"}
                 </button>
                 <button
                   type="button"
