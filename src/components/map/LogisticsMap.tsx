@@ -96,7 +96,7 @@ export default function LogisticsMap(props: LogisticsMapProps) {
       {/* Embedded outline of Senegal and its neighbours: the map stays readable with no network. */}
       <GeoJSON
         data={basemap as GeoJSON.FeatureCollection}
-        style={(f) => ({ fillColor: f?.properties?.code === "SN" ? "#f4f1e8" : "#e9e9e4", fillOpacity: 1, color: "#a8a59a", weight: f?.properties?.code === "SN" ? 1.4 : 0.8 })}
+        style={(f) => ({ className: `al-land al-land--${String(f?.properties?.code ?? "xx").toLowerCase()}`, fillOpacity: 1 })}
         interactive={false}
       />
       <TileLayer

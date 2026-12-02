@@ -247,6 +247,10 @@
 .leaflet-tooltip.st-tip--chosen { background: var(--primary); color: var(--primary-foreground); font-family: var(--font-mono); font-weight: 600; }
 
 /* ---------- Voir l'algorithme ---------- */
+/* Embedded basemap (offline): Senegal, The Gambia, neighbours. */
+.al-land { fill: oklch(0.93 0.004 100); stroke: oklch(0.72 0.015 95); stroke-width: 0.8; }
+.al-land--sn { fill: oklch(0.96 0.014 90); stroke-width: 1.4; }
+.al-land--gm { fill: oklch(0.935 0.016 90); }
 .al-map.leaflet-container { background: oklch(0.955 0.012 230); }
 .al-edge { stroke: var(--navy); stroke-opacity: 0.32; stroke-width: 3.5; fill: none; stroke-linecap: round; transition: stroke 0.3s, stroke-width 0.3s, stroke-opacity 0.3s; }
 .al-edge--tree { stroke: var(--success); stroke-opacity: 0.85; stroke-width: 5; }

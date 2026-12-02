@@ -164,16 +164,8 @@ export default function AlgoMap(props: AlgoMapProps) {
       <GeoJSON
         data={basemap as GeoJSON.FeatureCollection}
         style={(f) => ({
-          className: "al-land",
-          fillColor:
-            f?.properties?.code === "SN"
-              ? "#f4f1e8"
-              : f?.properties?.code === "GM"
-                ? "#ece8dc"
-                : "#e9e9e4",
+          className: `al-land al-land--${String(f?.properties?.code ?? "xx").toLowerCase()}`,
           fillOpacity: 1 - graphT * 0.65,
-          color: "#a8a59a",
-          weight: f?.properties?.code === "SN" ? 1.4 : 0.8,
           opacity: 1 - graphT * 0.7,
         })}
       />
