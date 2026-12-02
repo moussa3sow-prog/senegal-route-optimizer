@@ -10,33 +10,53 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AlgorithmeRouteImport } from './routes/algorithme'
+import { Route as ComplexiteRouteImport } from './routes/complexite'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AlgorithmeRoute = AlgorithmeRouteImport.update({
+  id: '/algorithme',
+  path: '/algorithme',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ComplexiteRoute = ComplexiteRouteImport.update({
+  id: '/complexite',
+  path: '/complexite',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/algorithme': typeof AlgorithmeRoute
+  '/complexite': typeof ComplexiteRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/algorithme': typeof AlgorithmeRoute
+  '/complexite': typeof ComplexiteRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/algorithme': typeof AlgorithmeRoute
+  '/complexite': typeof ComplexiteRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/algorithme' | '/complexite'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/algorithme' | '/complexite'
+  id: '__root__' | '/' | '/algorithme' | '/complexite'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AlgorithmeRoute: typeof AlgorithmeRoute
+  ComplexiteRoute: typeof ComplexiteRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +68,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/algorithme': {
+      id: '/algorithme'
+      path: '/algorithme'
+      fullPath: '/algorithme'
+      preLoaderRoute: typeof AlgorithmeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/complexite': {
+      id: '/complexite'
+      path: '/complexite'
+      fullPath: '/complexite'
+      preLoaderRoute: typeof ComplexiteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AlgorithmeRoute: AlgorithmeRoute,
+  ComplexiteRoute: ComplexiteRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -245,3 +245,50 @@
 .leaflet-tooltip.st-tip--end { background: var(--card); color: var(--foreground); font-weight: 600; }
 .leaflet-tooltip.st-tip--cand { background: var(--card); color: var(--foreground); font-family: var(--font-mono); border: 1px solid var(--border); }
 .leaflet-tooltip.st-tip--chosen { background: var(--primary); color: var(--primary-foreground); font-family: var(--font-mono); font-weight: 600; }
+
+/* ---------- Voir l'algorithme ---------- */
+.al-map.leaflet-container { background: oklch(0.955 0.012 230); }
+.al-edge { stroke: var(--navy); stroke-opacity: 0.32; stroke-width: 3.5; fill: none; stroke-linecap: round; transition: stroke 0.3s, stroke-width 0.3s, stroke-opacity 0.3s; }
+.al-edge--tree { stroke: var(--success); stroke-opacity: 0.85; stroke-width: 5; }
+.al-edge--path { stroke: var(--primary); stroke-opacity: 1; stroke-width: 7.5; }
+.al-edge--freight { stroke: var(--destructive); stroke-opacity: 0.9; stroke-width: 5; stroke-dasharray: 10 7; }
+.al-edge--cycle { stroke: var(--destructive); stroke-opacity: 1; stroke-width: 7; stroke-dasharray: 14 10; animation: al-cycle 0.9s linear infinite; }
+@keyframes al-cycle { to { stroke-dashoffset: -48; } }
+
+/* The travelling relaxation: the arc is drawn from its tail to its head. */
+.al-pulse { fill: none; stroke-linecap: round; stroke-width: 9; stroke-dasharray: 1; stroke-dashoffset: 1; animation: al-draw var(--pulse-ms, 700ms) ease-out forwards; }
+.al-pulse--relax { stroke: var(--primary); }
+.al-pulse--idle { stroke: var(--muted-foreground); stroke-opacity: 0.55; stroke-width: 6; }
+.al-pulse--error { stroke: var(--destructive); stroke-width: 10; }
+@keyframes al-draw { to { stroke-dashoffset: 0; } }
+
+.al-node { position: absolute; transform: translate(-11px, -11px); display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.al-dot { width: 22px; height: 22px; border-radius: 999px; display: grid; place-items: center; border: 3px solid var(--card); box-shadow: 0 1px 4px oklch(0.2 0.05 262 / 35%); background: oklch(0.8 0.01 260); color: var(--card); transition: background 0.3s, transform 0.3s; }
+.al-node--frontier .al-dot { background: var(--warning); }
+.al-node--settled .al-dot { background: var(--success); }
+.al-node--reached .al-dot { background: var(--primary); }
+.al-node--current .al-dot { transform: scale(1.35); box-shadow: 0 0 0 6px color-mix(in oklab, var(--primary) 30%, transparent), 0 1px 4px oklch(0.2 0.05 262 / 35%); }
+.al-node--cycle .al-dot { background: var(--destructive); animation: al-blink 0.9s ease-in-out infinite; }
+@keyframes al-blink { 50% { transform: scale(1.3); } }
+.al-node--source .al-dot, .al-node--target .al-dot { outline: 2px solid var(--navy); outline-offset: 2px; }
+.al-label { display: flex; flex-direction: column; line-height: 1.1; background: color-mix(in oklab, var(--card) 92%, transparent); border: 1px solid var(--border); border-radius: 7px; padding: 2px 6px 3px; box-shadow: 0 1px 3px oklch(0.2 0.05 262 / 15%); white-space: nowrap; position: relative; }
+.al-name { font-size: 11px; font-weight: 600; color: var(--foreground); }
+.al-d { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--foreground); display: flex; gap: 5px; align-items: baseline; }
+.al-node--unseen .al-d { color: var(--muted-foreground); font-weight: 500; }
+.al-node--settled .al-d { color: var(--success); }
+.al-node--current .al-label { border-color: var(--primary); }
+.al-old { color: var(--muted-foreground); font-weight: 500; font-size: 10px; }
+.al-ghost { position: absolute; left: 100%; top: -6px; margin-left: 6px; font-family: var(--font-mono); font-size: 13px; font-weight: 800; color: var(--destructive); background: var(--card); border: 2px solid var(--destructive); border-radius: 7px; padding: 1px 6px; animation: al-bounce 1.3s ease-in-out infinite; }
+@keyframes al-bounce { 0%, 100% { transform: translateX(0); opacity: 1; } 45% { transform: translateX(-10px); } 60% { transform: translateX(6px); opacity: 0.55; } }
+.al-wrap { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
+.al-wrap--freight { transform: translate(-112%, -30%); }
+.al-node--side-left { flex-direction: row-reverse; transform: translate(calc(-100% + 11px), -11px); }
+.al-node--side-left .al-label { align-items: flex-end; }
+.al-node--side-left .al-ghost { left: auto; right: 100%; margin-left: 0; margin-right: 6px; }
+.al-node--side-top { flex-direction: column-reverse; gap: 3px; transform: translate(-50%, calc(-100% + 11px)); }
+.al-node--side-bottom { flex-direction: column; gap: 3px; transform: translate(-50%, -11px); }
+.al-node--side-top .al-label, .al-node--side-bottom .al-label { align-items: center; }
+.al-w { font-family: var(--font-mono); font-size: 11px; font-weight: 600; background: var(--card); border: 1px solid var(--border); border-radius: 5px; padding: 0 4px; color: var(--navy); white-space: nowrap; }
+.al-w--pair { display: flex; flex-direction: column; gap: 1px; padding: 2px 5px; }
+.al-w--neg { color: var(--destructive); font-weight: 800; }
+@media (prefers-reduced-motion: reduce) { .al-pulse, .al-ghost, .al-edge--cycle, .al-node--cycle .al-dot { animation: none; stroke-dashoffset: 0; } }
