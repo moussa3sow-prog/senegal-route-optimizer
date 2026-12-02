@@ -163,7 +163,8 @@ export default function AlgoMap(props: AlgoMapProps) {
         const isFreight = e.id === freightEdge;
         if (graphT < 0.5 && !isFreight) return null;
         const pts = lines[e.id] ?? [];
-        const mid = pts[Math.floor(pts.length / 2)];
+        // The freight label sits near the Fatick end, to the right of the road, clear of Mbour and Diourbel.
+        const mid = pts[Math.floor(pts.length * (isFreight ? 0.3 : 0.5))];
         if (!mid) return null;
         const ab = weightOf(e.a, e.b, e.id);
         const ba = weightOf(e.b, e.a, e.id);
@@ -202,7 +203,7 @@ export default function AlgoMap(props: AlgoMapProps) {
 
 /** Where each city's label sits around its dot, so the western cluster stays readable on a projector. */
 const LABEL_SIDE: Record<string, "left" | "right" | "top" | "bottom"> = {
-  dkr: "left", dia: "top", thi: "top", mbo: "left", fat: "bottom", dio: "right", kao: "right",
+  dkr: "left", dia: "top", thi: "right", mbo: "left", fat: "bottom", dio: "right", kao: "right",
   tou: "right", lou: "right", stl: "right", tam: "left", zig: "right",
 };
 

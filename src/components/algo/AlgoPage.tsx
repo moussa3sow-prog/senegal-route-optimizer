@@ -356,16 +356,16 @@ export function AlgoPage() {
               <button type="button" onClick={() => player.go(player.last)} className="rounded-lg p-2 hover:bg-muted" aria-label="Fin" title="Fin · Fin">
                 <ChevronLast className="size-4" />
               </button>
-              <span className="mx-1 h-5 w-px bg-border" />
-              <div role="radiogroup" aria-label="Vitesse" className="flex">
+              <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
+              <div role="radiogroup" aria-label="Vitesse" className="hidden sm:flex">
                 {SPEEDS.map((s) => (
                   <button key={s} type="button" role="radio" aria-checked={player.speed === s} onClick={() => player.setSpeed(s)} className={`rounded-md px-2 py-1 font-mono text-xs ${player.speed === s ? "bg-muted font-semibold" : "text-muted-foreground hover:text-foreground"}`}>
                     ×{String(s).replace(".", ",")}
                   </button>
                 ))}
               </div>
-              <span className="mx-1 h-5 w-px bg-border" />
-              <span className="px-1 font-mono text-xs text-muted-foreground">
+              <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
+              <span className="hidden px-1 font-mono text-xs text-muted-foreground sm:inline">
                 {index + 1}/{steps.length}
               </span>
             </div>

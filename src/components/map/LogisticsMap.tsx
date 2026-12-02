@@ -4,8 +4,9 @@ import L from "leaflet";
 import { Anchor, Boxes, Building2, Factory, Store, Truck, Warehouse, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
+import { GeoJSON, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
 
+import basemap from "@/data/basemap.json";
 import { EDGES, ENTITIES, HUBS, VEHICLES } from "@/data/network";
 
 import { edgeLine, pathLine, sliceLine, type LatLng } from "./geometry";
@@ -91,7 +92,13 @@ export default function LogisticsMap(props: LogisticsMapProps) {
   const isSelected = (kind: string, id: string) => selected?.kind === kind && selected.id === id;
 
   return (
-    <MapContainer center={[14.5, -16.4]} zoom={8} minZoom={6} className="h-full w-full" zoomControl={false}>
+    <MapContainer center={[14.5, -16.4]} zoom={8} minZoom={6} className="h-full w-full al-map" zoomControl={false}>
+      {/* Embedded outline of Senegal and its neighbours: the map stays readable with no network. */}
+      <GeoJSON
+        data={basemap as GeoJSON.FeatureCollection}
+        style={(f) => ({ fillColor: f?.properties?.code === "SN" ? "#f4f1e8" : "#e9e9e4", fillOpacity: 1, color: "#a8a59a", weight: f?.properties?.code === "SN" ? 1.4 : 0.8 })}
+        interactive={false}
+      />
       <TileLayer
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

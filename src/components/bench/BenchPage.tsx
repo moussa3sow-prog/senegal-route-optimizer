@@ -20,7 +20,7 @@ function Chart({ rows, density }: { rows: BenchRow[]; density: Density }) {
   const [hover, setHover] = useState<{ key: Key; i: number } | null>(null);
   const W = 760;
   const H = 360;
-  const m = { l: 64, r: 150, t: 16, b: 44 };
+  const m = { l: 64, r: 150, t: 34, b: 44 };
   const sizes = DENSITY[density].sizes;
   const xMax = sizes[sizes.length - 1]!;
   const all = rows.flatMap((r) => [r.heap, r.array, r.bf]);
@@ -61,7 +61,7 @@ function Chart({ rows, density }: { rows: BenchRow[]; density: Density }) {
         <text x={(m.l + W - m.r) / 2} y={H - 6} textAnchor="middle" className="fill-muted-foreground text-[11px]">
           Nombre de sommets V
         </text>
-        <text x={14} y={m.t + 4} className="fill-muted-foreground text-[11px]">
+        <text x={14} y={12} className="fill-muted-foreground text-[11px]">
           opérations (log)
         </text>
         {SERIES.map((s) => (
@@ -145,7 +145,7 @@ export function BenchPage() {
           : `Pire cas : chaque arc déclenche une insertion dans le tas.`;
 
   return (
-    <AppShell title="Complexité mesurée" subtitle="Banc d'essai sur graphes aléatoires · opérations comptées, pas millisecondes">
+    <AppShell title="Complexité mesurée" subtitle="Banc d'essai · opérations comptées, pas millisecondes">
       <main className="min-h-0 flex-1 overflow-y-auto p-4 lg:p-6">
         <div className="mx-auto max-w-5xl space-y-5">
           <div className="flex flex-wrap items-end gap-3">

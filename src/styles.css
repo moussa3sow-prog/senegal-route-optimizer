@@ -281,7 +281,7 @@
 .al-ghost { position: absolute; left: 100%; top: -6px; margin-left: 6px; font-family: var(--font-mono); font-size: 13px; font-weight: 800; color: var(--destructive); background: var(--card); border: 2px solid var(--destructive); border-radius: 7px; padding: 1px 6px; animation: al-bounce 1.3s ease-in-out infinite; }
 @keyframes al-bounce { 0%, 100% { transform: translateX(0); opacity: 1; } 45% { transform: translateX(-10px); } 60% { transform: translateX(6px); opacity: 0.55; } }
 .al-wrap { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
-.al-wrap--freight { transform: translate(-112%, -30%); }
+.al-wrap--freight { transform: translate(14px, -50%); }
 .al-node--side-left { flex-direction: row-reverse; transform: translate(calc(-100% + 11px), -11px); }
 .al-node--side-left .al-label { align-items: flex-end; }
 .al-node--side-left .al-ghost { left: auto; right: 100%; margin-left: 0; margin-right: 6px; }
@@ -292,3 +292,4 @@
 .al-w--pair { display: flex; flex-direction: column; gap: 1px; padding: 2px 5px; }
 .al-w--neg { color: var(--destructive); font-weight: 800; }
 @media (prefers-reduced-motion: reduce) { .al-pulse, .al-ghost, .al-edge--cycle, .al-node--cycle .al-dot { animation: none; stroke-dashoffset: 0; } }
+.al-node--side-bottom .al-ghost { left: 0; top: 100%; margin-left: 0; margin-top: 4px; }
