@@ -70,7 +70,10 @@ function Pulse({ line, kind, ms }: { line: LatLng[]; kind: string; ms: number })
   const map = useMap();
   useEffect(() => {
     if (line.length < 2) return;
-    const layer = L.polyline(line, { className: `al-pulse al-pulse--${kind}`, interactive: false }).addTo(map);
+    const layer = L.polyline(line, {
+      className: `al-pulse al-pulse--${kind}`,
+      interactive: false,
+    }).addTo(map);
     const el = layer.getElement() as SVGPathElement | undefined;
     if (el) {
       el.setAttribute("pathLength", "1");
@@ -98,13 +101,18 @@ function nodeIcon(html: string) {
 }
 
 export default function AlgoMap(props: AlgoMapProps) {
-  const { graph, step, stepKey, pulseMs, algo, origin, target, graphT, pathArcs, freight, cycle } = props;
+  const { graph, step, stepKey, pulseMs, algo, origin, target, graphT, pathArcs, freight, cycle } =
+    props;
   const lines = useEdgeLines(graphT);
   const settled = new Set(step.settled);
 
   // Arcs of the current shortest-path tree (the π pointers).
   const treeEdges = new Set(Object.values(step.prev).flatMap((a) => (a ? [a.edgeId] : [])));
-  const pathEdges = new Set((pathArcs ?? []).map((id) => graph.arcs.find((a) => a.id === id)?.edgeId).filter(Boolean) as string[]);
+  const pathEdges = new Set(
+    (pathArcs ?? [])
+      .map((id) => graph.arcs.find((a) => a.id === id)?.edgeId)
+      .filter(Boolean) as string[],
+  );
   const cycleEdges = new Set<string>();
   if (cycle) {
     cycle.forEach((u, i) => {
@@ -113,24 +121,56 @@ export default function AlgoMap(props: AlgoMapProps) {
       if (e) cycleEdges.add(e.id);
     });
   }
-  const freightEdge = freight ? EDGES.find((e) => (e.a === freight.from && e.b === freight.to) || (e.a === freight.to && e.b === freight.from))?.id : undefined;
+  const freightEdge = freight
+    ? EDGES.find(
+        (e) =>
+          (e.a === freight.from && e.b === freight.to) ||
+          (e.a === freight.to && e.b === freight.from),
+      )?.id
+    : undefined;
 
   const arc = step.arc;
-  const improving = step.after !== undefined && step.before !== undefined && step.after < step.before;
+  const improving =
+    step.after !== undefined && step.before !== undefined && step.after < step.before;
   const pulseKind =
-    step.kind === "relax" ? "relax" : step.kind === "no-improve" ? "idle" : step.kind === "blocked-settled" ? (improving ? "error" : "idle") : null;
-  const pulseLine = useMemo(() => (arc && pulseKind ? oriented(lines, arc.edgeId, arc.from) : []), [arc, pulseKind, lines]);
+    step.kind === "relax"
+      ? "relax"
+      : step.kind === "no-improve"
+        ? "idle"
+        : step.kind === "blocked-settled"
+          ? improving
+            ? "error"
+            : "idle"
+          : null;
+  const pulseLine = useMemo(
+    () => (arc && pulseKind ? oriented(lines, arc.edgeId, arc.from) : []),
+    [arc, pulseKind, lines],
+  );
 
-  const weightOf = (from: string, to: string, edgeId: string) => graph.arcs.find((a) => a.edgeId === edgeId && a.from === from && a.to === to)?.weight;
+  const weightOf = (from: string, to: string, edgeId: string) =>
+    graph.arcs.find((a) => a.edgeId === edgeId && a.from === from && a.to === to)?.weight;
 
   return (
-    <MapContainer center={[14.5, -15.8]} zoom={8} minZoom={6} zoomSnap={0.25} className="h-full w-full al-map" zoomControl={false} attributionControl={graphT < 0.5}>
+    <MapContainer
+      center={[14.5, -15.8]}
+      zoom={8}
+      minZoom={6}
+      zoomSnap={0.25}
+      className="h-full w-full al-map"
+      zoomControl={false}
+      attributionControl={graphT < 0.5}
+    >
       <FitNetwork />
       <GeoJSON
         data={basemap as GeoJSON.FeatureCollection}
         style={(f) => ({
           className: "al-land",
-          fillColor: f?.properties?.code === "SN" ? "#f4f1e8" : f?.properties?.code === "GM" ? "#ece8dc" : "#e9e9e4",
+          fillColor:
+            f?.properties?.code === "SN"
+              ? "#f4f1e8"
+              : f?.properties?.code === "GM"
+                ? "#ece8dc"
+                : "#e9e9e4",
           fillOpacity: 1 - graphT * 0.65,
           color: "#a8a59a",
           weight: f?.properties?.code === "SN" ? 1.4 : 0.8,
@@ -153,10 +193,18 @@ export default function AlgoMap(props: AlgoMapProps) {
           e.id === freightEdge ? "al-edge--freight" : "",
           cycleEdges.has(e.id) ? "al-edge--cycle" : "",
         ].join(" ");
-        return <Polyline key={`${e.id}-${cls}`} positions={lines[e.id] ?? []} pathOptions={{ className: cls, interactive: false }} />;
+        return (
+          <Polyline
+            key={`${e.id}-${cls}`}
+            positions={lines[e.id] ?? []}
+            pathOptions={{ className: cls, interactive: false }}
+          />
+        );
       })}
 
-      {pulseKind && pulseLine.length > 1 && <Pulse key={stepKey} line={pulseLine} kind={pulseKind} ms={pulseMs} />}
+      {pulseKind && pulseLine.length > 1 && (
+        <Pulse key={stepKey} line={pulseLine} kind={pulseKind} ms={pulseMs} />
+      )}
 
       {/* Weights on the edges, as on the board (graph view), and the freight arc at all times. */}
       {EDGES.map((e) => {
@@ -173,29 +221,64 @@ export default function AlgoMap(props: AlgoMapProps) {
         if (ab === ba) html = `<span class="al-w">${fmtD(ab)}</span>`;
         else {
           const neg = (w?: number) => (w !== undefined && w < 0 ? " al-w--neg" : "");
-          const [x, y, wxy, wyx] = freight && e.a === freight.from ? [e.a, e.b, ab, ba] : [e.b, e.a, ba, ab];
+          const [x, y, wxy, wyx] =
+            freight && e.a === freight.from ? [e.a, e.b, ab, ba] : [e.b, e.a, ba, ab];
           html = `<span class="al-w al-w--pair"><span class="${neg(wxy)}">${cityShort(x)}→${cityShort(y)} ${fmtD(wxy)}</span><span class="${neg(wyx)}">${cityShort(y)}→${cityShort(x)} ${fmtD(wyx)}</span></span>`;
         }
-        return <Marker key={`w-${e.id}`} position={mid} icon={nodeIcon(`<div class="al-wrap${isFreight ? " al-wrap--freight" : ""}">${html}</div>`)} interactive={false} zIndexOffset={200} />;
+        return (
+          <Marker
+            key={`w-${e.id}`}
+            position={mid}
+            icon={nodeIcon(
+              `<div class="al-wrap${isFreight ? " al-wrap--freight" : ""}">${html}</div>`,
+            )}
+            interactive={false}
+            zIndexOffset={200}
+          />
+        );
       })}
 
       {HUBS.map((h) => {
         const d = step.dist[h.id];
         const finite = d !== undefined && Number.isFinite(d);
         const isSettled = settled.has(h.id);
-        const isCurrent = step.node === h.id && ["extract", "relax", "blocked-settled", "stale", "init"].includes(step.kind);
-        const state = algo === "dijkstra" ? (isSettled ? "settled" : finite ? "frontier" : "unseen") : finite ? "reached" : "unseen";
+        const isCurrent =
+          step.node === h.id &&
+          ["extract", "relax", "blocked-settled", "stale", "init"].includes(step.kind);
+        const state =
+          algo === "dijkstra"
+            ? isSettled
+              ? "settled"
+              : finite
+                ? "frontier"
+                : "unseen"
+            : finite
+              ? "reached"
+              : "unseen";
         const inCycle = cycle?.includes(h.id);
         const ghost =
-          step.kind === "blocked-settled" && improving && step.node === h.id ? `<span class="al-ghost">${fmtD(step.after)} ?</span>` : "";
+          step.kind === "blocked-settled" && improving && step.node === h.id
+            ? `<span class="al-ghost">${fmtD(step.after)} ?</span>`
+            : "";
         const struck =
-          step.kind === "relax" && step.node === h.id ? `<s class="al-old">${fmtD(step.before)}</s>` : "";
-        const role = h.id === origin ? " al-node--source" : h.id === target ? " al-node--target" : "";
+          step.kind === "relax" && step.node === h.id
+            ? `<s class="al-old">${fmtD(step.before)}</s>`
+            : "";
+        const role =
+          h.id === origin ? " al-node--source" : h.id === target ? " al-node--target" : "";
         const html = `<div class="al-node al-node--side-${LABEL_SIDE[h.id] ?? "right"} al-node--${state}${isCurrent ? " al-node--current" : ""}${inCycle ? " al-node--cycle" : ""}${role}">
           <span class="al-dot">${isSettled ? LOCK : ""}</span>
           <span class="al-label"><span class="al-name">${h.city}</span><span class="al-d">${struck}${fmtD(d)}</span>${ghost}</span>
         </div>`;
-        return <Marker key={h.id} position={[h.lat, h.lng]} icon={nodeIcon(html)} interactive={false} zIndexOffset={isCurrent ? 1000 : 500} />;
+        return (
+          <Marker
+            key={h.id}
+            position={[h.lat, h.lng]}
+            icon={nodeIcon(html)}
+            interactive={false}
+            zIndexOffset={isCurrent ? 1000 : 500}
+          />
+        );
       })}
     </MapContainer>
   );
@@ -203,9 +286,32 @@ export default function AlgoMap(props: AlgoMapProps) {
 
 /** Where each city's label sits around its dot, so the western cluster stays readable on a projector. */
 const LABEL_SIDE: Record<string, "left" | "right" | "top" | "bottom"> = {
-  dkr: "left", dia: "top", thi: "right", mbo: "left", fat: "bottom", dio: "right", kao: "right",
-  tou: "right", lou: "right", stl: "right", tam: "left", zig: "right",
+  dkr: "left",
+  dia: "top",
+  thi: "right",
+  mbo: "left",
+  fat: "bottom",
+  dio: "right",
+  kao: "right",
+  tou: "right",
+  lou: "right",
+  stl: "right",
+  tam: "left",
+  zig: "right",
 };
 
-const SHORT: Record<string, string> = { dkr: "Dkr", dia: "Diam", thi: "Thiès", mbo: "Mbour", fat: "Fatick", dio: "Diourbel", kao: "Kaolack", tou: "Touba", lou: "Louga", stl: "St-Louis", tam: "Tamba", zig: "Zig" };
+const SHORT: Record<string, string> = {
+  dkr: "Dkr",
+  dia: "Diam",
+  thi: "Thiès",
+  mbo: "Mbour",
+  fat: "Fatick",
+  dio: "Diourbel",
+  kao: "Kaolack",
+  tou: "Touba",
+  lou: "Louga",
+  stl: "St-Louis",
+  tam: "Tamba",
+  zig: "Zig",
+};
 const cityShort = (id: string) => SHORT[id] ?? id;

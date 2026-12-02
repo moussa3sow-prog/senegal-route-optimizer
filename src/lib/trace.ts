@@ -62,10 +62,18 @@ export type Trace = {
   negativeCycle: string[] | null;
 };
 
-const zero = (): Counters => ({ extractions: 0, examined: 0, improved: 0, stale: 0, comparisons: 0, passes: 0 });
+const zero = (): Counters => ({
+  extractions: 0,
+  examined: 0,
+  improved: 0,
+  stale: 0,
+  comparisons: 0,
+  passes: 0,
+});
 
 /** Strict order used everywhere: smaller key first, ties broken by vertex id, so every run is identical. */
-export const before = (a: HeapEntry, b: HeapEntry) => a.key < b.key || (a.key === b.key && a.node < b.node);
+export const before = (a: HeapEntry, b: HeapEntry) =>
+  a.key < b.key || (a.key === b.key && a.node < b.node);
 
 class TracedHeap {
   items: HeapEntry[] = [];
@@ -112,7 +120,8 @@ function outgoing(graph: Graph) {
   for (const n of graph.nodes) out.set(n, []);
   for (const arc of graph.arcs) out.get(arc.from)?.push(arc);
   // Fixed exploration order: by target id, then arc id.
-  for (const list of out.values()) list.sort((a, b) => (a.to === b.to ? (a.id < b.id ? -1 : 1) : a.to < b.to ? -1 : 1));
+  for (const list of out.values())
+    list.sort((a, b) => (a.to === b.to ? (a.id < b.id ? -1 : 1) : a.to < b.to ? -1 : 1));
   return out;
 }
 
@@ -122,10 +131,15 @@ function outgoing(graph: Graph) {
  * an improvement towards an already settled vertex is recorded as `blocked-settled` and ignored,
  * exactly as the algorithm does.
  */
-export function traceDijkstra(graph: Graph, source: string, opts: { allowNegative?: boolean; stopAt?: string } = {}): Trace {
+export function traceDijkstra(
+  graph: Graph,
+  source: string,
+  opts: { allowNegative?: boolean; stopAt?: string } = {},
+): Trace {
   if (!opts.allowNegative) {
     const bad = graph.arcs.find((a) => a.weight < 0);
-    if (bad) throw new Error(`Poids négatif sur ${bad.from} → ${bad.to} : Dijkstra ne s'applique pas.`);
+    if (bad)
+      throw new Error(`Poids négatif sur ${bad.from} → ${bad.to} : Dijkstra ne s'applique pas.`);
   }
   const out = outgoing(graph);
   const dist: Record<string, number> = {};
@@ -138,7 +152,14 @@ export function traceDijkstra(graph: Graph, source: string, opts: { allowNegativ
   const heap = new TracedHeap(counters);
   const steps: Step[] = [];
   const snap = (s: Omit<Step, "dist" | "prev" | "settled" | "heap" | "counters">) =>
-    steps.push({ ...s, dist: { ...dist }, prev: { ...prev }, settled: [...settled], heap: heap.items.map((e) => ({ ...e })), counters: { ...counters } });
+    steps.push({
+      ...s,
+      dist: { ...dist },
+      prev: { ...prev },
+      settled: [...settled],
+      heap: heap.items.map((e) => ({ ...e })),
+      counters: { ...counters },
+    });
 
   heap.push({ key: 0, node: source });
   snap({ kind: "init", node: source });
@@ -176,7 +197,14 @@ export function traceDijkstra(graph: Graph, source: string, opts: { allowNegativ
     }
   }
   snap({ kind: "finish" });
-  return { algorithm: "dijkstra", source, steps, dist: { ...dist }, prev: { ...prev }, negativeCycle: null };
+  return {
+    algorithm: "dijkstra",
+    source,
+    steps,
+    dist: { ...dist },
+    prev: { ...prev },
+    negativeCycle: null,
+  };
 }
 
 /**
@@ -185,7 +213,19 @@ export function traceDijkstra(graph: Graph, source: string, opts: { allowNegativ
  * by walking back V times along the predecessors (to land inside the cycle) and then around it.
  */
 export function traceBellmanFord(graph: Graph, source: string): Trace {
-  const arcs = [...graph.arcs].sort((a, b) => (a.from === b.from ? (a.to === b.to ? (a.id < b.id ? -1 : 1) : a.to < b.to ? -1 : 1) : a.from < b.from ? -1 : 1));
+  const arcs = [...graph.arcs].sort((a, b) =>
+    a.from === b.from
+      ? a.to === b.to
+        ? a.id < b.id
+          ? -1
+          : 1
+        : a.to < b.to
+          ? -1
+          : 1
+      : a.from < b.from
+        ? -1
+        : 1,
+  );
   const dist: Record<string, number> = {};
   const prev: Record<string, Arc | undefined> = {};
   for (const n of graph.nodes) dist[n] = Infinity;
@@ -193,7 +233,14 @@ export function traceBellmanFord(graph: Graph, source: string): Trace {
   const counters = zero();
   const steps: Step[] = [];
   const snap = (s: Omit<Step, "dist" | "prev" | "settled" | "heap" | "counters">) =>
-    steps.push({ ...s, dist: { ...dist }, prev: { ...prev }, settled: [], heap: [], counters: { ...counters } });
+    steps.push({
+      ...s,
+      dist: { ...dist },
+      prev: { ...prev },
+      settled: [],
+      heap: [],
+      counters: { ...counters },
+    });
 
   snap({ kind: "init", node: source });
   const V = graph.nodes.length;
@@ -220,14 +267,31 @@ export function traceBellmanFord(graph: Graph, source: string): Trace {
     snap({ kind: "pass-end", pass });
     if (!changed) {
       snap({ kind: "early-stop", pass });
-      return { algorithm: "bellman-ford", source, steps: finishBF(steps, snap, null), dist: { ...dist }, prev: { ...prev }, negativeCycle: null };
+      return {
+        algorithm: "bellman-ford",
+        source,
+        steps: finishBF(steps, snap, null),
+        dist: { ...dist },
+        prev: { ...prev },
+        negativeCycle: null,
+      };
     }
   }
 
   // Check pass (the V-th): any further improvement proves a negative cycle.
   snap({ kind: "check", pass: V });
-  const witness = arcs.find((a) => Number.isFinite(dist[a.from]!) && dist[a.from]! + a.weight < dist[a.to]!);
-  if (!witness) return { algorithm: "bellman-ford", source, steps: finishBF(steps, snap, null), dist: { ...dist }, prev: { ...prev }, negativeCycle: null };
+  const witness = arcs.find(
+    (a) => Number.isFinite(dist[a.from]!) && dist[a.from]! + a.weight < dist[a.to]!,
+  );
+  if (!witness)
+    return {
+      algorithm: "bellman-ford",
+      source,
+      steps: finishBF(steps, snap, null),
+      dist: { ...dist },
+      prev: { ...prev },
+      negativeCycle: null,
+    };
 
   prev[witness.to] = witness;
   let v = witness.to;
@@ -235,17 +299,31 @@ export function traceBellmanFord(graph: Graph, source: string): Trace {
   const cycle = [v];
   for (let u = prev[v]!.from; u !== v; u = prev[u]!.from) cycle.push(u);
   cycle.reverse();
-  return { algorithm: "bellman-ford", source, steps: finishBF(steps, snap, cycle), dist: { ...dist }, prev: { ...prev }, negativeCycle: cycle };
+  return {
+    algorithm: "bellman-ford",
+    source,
+    steps: finishBF(steps, snap, cycle),
+    dist: { ...dist },
+    prev: { ...prev },
+    negativeCycle: cycle,
+  };
 }
 
-function finishBF(steps: Step[], snap: (s: Omit<Step, "dist" | "prev" | "settled" | "heap" | "counters">) => void, cycle: string[] | null) {
+function finishBF(
+  steps: Step[],
+  snap: (s: Omit<Step, "dist" | "prev" | "settled" | "heap" | "counters">) => void,
+  cycle: string[] | null,
+) {
   if (cycle) snap({ kind: "cycle", cycle });
   else snap({ kind: "no-cycle" });
   return steps;
 }
 
 /** Path from the trace's source to `target`, following predecessors (null if unreachable or caught in a cycle). */
-export function tracePath(trace: Trace, target: string): { nodes: string[]; arcs: Arc[]; cost: number } | null {
+export function tracePath(
+  trace: Trace,
+  target: string,
+): { nodes: string[]; arcs: Arc[]; cost: number } | null {
   const cost = trace.dist[target];
   if (cost === undefined || !Number.isFinite(cost)) return null;
   const nodes = [target];

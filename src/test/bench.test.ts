@@ -15,7 +15,9 @@ describe("Banc de complexité", () => {
     const sparse = DENSITY.sparse.sizes.map((V) => benchOne(V, DENSITY.sparse.E(V), 2026));
     const dense = DENSITY.worst.sizes.map((V) => benchOne(V, DENSITY.worst.E(V), 2026, "worst"));
     console.log("durée", Math.round(performance.now() - t0), "ms");
-    console.table(dense.map((r) => ({ V: r.V, heap: r.heap, array: r.array, bf: r.bf, passes: r.bfPasses })));
+    console.table(
+      dense.map((r) => ({ V: r.V, heap: r.heap, array: r.array, bf: r.bf, passes: r.bfPasses })),
+    );
     expect(sparse.at(-1)!.heap).toBeLessThan(sparse.at(-1)!.array);
     expect(dense.some((r) => r.array < r.heap)).toBe(true);
   });

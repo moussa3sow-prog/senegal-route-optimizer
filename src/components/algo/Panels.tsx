@@ -24,16 +24,35 @@ export function HeapTree({ step, popped }: { step: Step; popped: string | null }
     return { x: ((i - first + 0.5) / slots) * W, y: level * LH + 22 };
   };
   if (heap.length === 0) {
-    return <p className="rounded-lg bg-muted px-3 py-4 text-center text-xs text-muted-foreground">Tas vide{popped ? ` : ${city(popped)} vient d'en sortir` : ""}.</p>;
+    return (
+      <p className="rounded-lg bg-muted px-3 py-4 text-center text-xs text-muted-foreground">
+        Tas vide{popped ? ` : ${city(popped)} vient d'en sortir` : ""}.
+      </p>
+    );
   }
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Tas binaire : ${heap.length} entrées`}>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full"
+        role="img"
+        aria-label={`Tas binaire : ${heap.length} entrées`}
+      >
         {shown.map((_, i) => {
           if (i === 0) return null;
           const p = pos(i);
           const q = pos((i - 1) >> 1);
-          return <line key={`l${i}`} x1={q.x} y1={q.y} x2={p.x} y2={p.y} className="stroke-border" strokeWidth={1.5} />;
+          return (
+            <line
+              key={`l${i}`}
+              x1={q.x}
+              y1={q.y}
+              x2={p.x}
+              y2={p.y}
+              className="stroke-border"
+              strokeWidth={1.5}
+            />
+          );
         })}
         {shown.map((e, i) => {
           const p = pos(i);
@@ -46,14 +65,30 @@ export function HeapTree({ step, popped }: { step: Step; popped: string | null }
                 width={w}
                 height={32}
                 rx={7}
-                className={stale ? "fill-muted stroke-muted-foreground/40" : root ? "fill-warning stroke-warning" : "fill-warning-soft stroke-warning/70"}
+                className={
+                  stale
+                    ? "fill-muted stroke-muted-foreground/40"
+                    : root
+                      ? "fill-warning stroke-warning"
+                      : "fill-warning-soft stroke-warning/70"
+                }
                 strokeWidth={1.5}
                 strokeDasharray={stale ? "3 3" : undefined}
               />
-              <text x={w / 2} y={13} textAnchor="middle" className={`font-mono text-[10px] font-bold ${stale ? "fill-muted-foreground" : root ? "fill-white" : "fill-foreground"}`}>
+              <text
+                x={w / 2}
+                y={13}
+                textAnchor="middle"
+                className={`font-mono text-[10px] font-bold ${stale ? "fill-muted-foreground" : root ? "fill-white" : "fill-foreground"}`}
+              >
                 {SHORT_ID(e.node)}
               </text>
-              <text x={w / 2} y={26} textAnchor="middle" className={`font-mono text-[9px] ${stale ? "fill-muted-foreground" : root ? "fill-white" : "fill-foreground"}`}>
+              <text
+                x={w / 2}
+                y={26}
+                textAnchor="middle"
+                className={`font-mono text-[9px] ${stale ? "fill-muted-foreground" : root ? "fill-white" : "fill-foreground"}`}
+              >
                 {fmtD(e.key)}
               </text>
             </g>
@@ -62,20 +97,33 @@ export function HeapTree({ step, popped }: { step: Step; popped: string | null }
       </svg>
       <p className="mt-1 text-[11px] text-muted-foreground">
         {heap.length} entrée{heap.length > 1 ? "s" : ""}
-        {heap.length > MAX ? ` (${MAX} affichées)` : ""} · en orange la racine = prochaine extraction · en gris pointillé une entrée périmée (ville déjà définitive), ignorée à sa sortie.
+        {heap.length > MAX ? ` (${MAX} affichées)` : ""} · en orange la racine = prochaine
+        extraction · en gris pointillé une entrée périmée (ville déjà définitive), ignorée à sa
+        sortie.
       </p>
     </div>
   );
 }
 
 /** d[u] and π[u] for every city, with the history of each distance struck through, as on the board. */
-export function DistTable({ steps, index, algo, target }: { steps: Step[]; index: number; algo: Algo; target: string }) {
+export function DistTable({
+  steps,
+  index,
+  algo,
+  target,
+}: {
+  steps: Step[];
+  index: number;
+  algo: Algo;
+  target: string;
+}) {
   const step = steps[index]!;
   const history: Record<string, number[]> = {};
   for (let i = 0; i <= index; i++) {
     const s = steps[i]!;
     if (s.kind === "init" && s.node) history[s.node] = [0];
-    if (s.kind === "relax" && s.node && s.after !== undefined) (history[s.node] ??= []).push(s.after);
+    if (s.kind === "relax" && s.node && s.after !== undefined)
+      (history[s.node] ??= []).push(s.after);
   }
   const order = [...HUBS].sort((a, b) => {
     const da = step.dist[a.id] ?? Infinity;
@@ -102,12 +150,23 @@ export function DistTable({ steps, index, algo, target }: { steps: Step[]; index
           const settled = step.settled.includes(h.id);
           const prev = step.prev[h.id];
           return (
-            <tr key={h.id} className={`border-b border-border/60 ${isActive ? "bg-primary-soft" : ""}`}>
+            <tr
+              key={h.id}
+              className={`border-b border-border/60 ${isActive ? "bg-primary-soft" : ""}`}
+            >
               <td className="py-1.5 pr-2">
                 <span className="inline-flex items-center gap-1.5 font-medium">
-                  {settled ? <Lock className="size-3 text-success" /> : <span className={`size-2 rounded-full ${Number.isFinite(step.dist[h.id] ?? Infinity) ? (algo === "dijkstra" ? "bg-warning" : "bg-primary") : "bg-border"}`} />}
+                  {settled ? (
+                    <Lock className="size-3 text-success" />
+                  ) : (
+                    <span
+                      className={`size-2 rounded-full ${Number.isFinite(step.dist[h.id] ?? Infinity) ? (algo === "dijkstra" ? "bg-warning" : "bg-primary") : "bg-border"}`}
+                    />
+                  )}
                   {h.city}
-                  {h.id === target && <span className="text-[10px] text-muted-foreground">(arrivée)</span>}
+                  {h.id === target && (
+                    <span className="text-[10px] text-muted-foreground">(arrivée)</span>
+                  )}
                 </span>
               </td>
               <td className="py-1.5 pr-2 font-mono">
@@ -121,11 +180,17 @@ export function DistTable({ steps, index, algo, target }: { steps: Step[]; index
                         {fmtD(v)}
                       </s>
                     ))}
-                    <span className={`font-semibold ${settled ? "text-success" : (hist[hist.length - 1] ?? 0) < 0 ? "text-destructive" : ""}`}>{fmtD(hist[hist.length - 1])}</span>
+                    <span
+                      className={`font-semibold ${settled ? "text-success" : (hist[hist.length - 1] ?? 0) < 0 ? "text-destructive" : ""}`}
+                    >
+                      {fmtD(hist[hist.length - 1])}
+                    </span>
                   </span>
                 )}
               </td>
-              <td className="py-1.5 text-muted-foreground">{prev ? city(prev.from) : h.id === steps[0]?.node ? "–" : ""}</td>
+              <td className="py-1.5 text-muted-foreground">
+                {prev ? city(prev.from) : h.id === steps[0]?.node ? "–" : ""}
+              </td>
             </tr>
           );
         })}
@@ -171,7 +236,10 @@ export function Counters({ step, algo, V, E }: { step: Step; algo: Algo; V: numb
           </span>
         </div>
         <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
-          <div className={`h-full rounded-full ${algo === "dijkstra" ? "bg-primary" : "bg-route-alt-1"}`} style={{ width: `${Math.min(100, (work / bound) * 100)}%` }} />
+          <div
+            className={`h-full rounded-full ${algo === "dijkstra" ? "bg-primary" : "bg-route-alt-1"}`}
+            style={{ width: `${Math.min(100, (work / bound) * 100)}%` }}
+          />
         </div>
         <p className="mt-1 text-[11px] text-muted-foreground">
           V = {V} sommets, E = {E} arcs (chaque route compte dans les deux sens).
@@ -182,13 +250,27 @@ export function Counters({ step, algo, V, E }: { step: Step; algo: Algo; V: numb
 }
 
 /** Bellman-Ford: d[destination] after each pass. With a negative cycle the curve keeps going down. */
-export function PassCurve({ steps, index, target }: { steps: Step[]; index: number; target: string }) {
+export function PassCurve({
+  steps,
+  index,
+  target,
+}: {
+  steps: Step[];
+  index: number;
+  target: string;
+}) {
   const points: { pass: number; d: number }[] = [];
   for (let i = 0; i <= index; i++) {
     const s = steps[i]!;
-    if (s.kind === "pass-end" && Number.isFinite(s.dist[target] ?? Infinity)) points.push({ pass: s.pass!, d: s.dist[target]! });
+    if (s.kind === "pass-end" && Number.isFinite(s.dist[target] ?? Infinity))
+      points.push({ pass: s.pass!, d: s.dist[target]! });
   }
-  if (points.length < 1) return <p className="text-[11px] text-muted-foreground">La courbe de d[{city(target)}] par passe apparaît à la fin de la première passe.</p>;
+  if (points.length < 1)
+    return (
+      <p className="text-[11px] text-muted-foreground">
+        La courbe de d[{city(target)}] par passe apparaît à la fin de la première passe.
+      </p>
+    );
   const W = 360;
   const H = 90;
   const maxP = Math.max(...points.map((p) => p.pass), 4);
@@ -199,12 +281,27 @@ export function PassCurve({ steps, index, target }: { steps: Step[]; index: numb
   const x = (p: number) => 14 + ((p - 1) / Math.max(1, maxP - 1)) * (W - 28);
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`d[${city(target)}] après chaque passe`}>
-        <polyline points={points.map((p) => `${x(p.pass)},${y(p.d)}`).join(" ")} fill="none" className="stroke-route-alt-1" strokeWidth={2.5} />
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full"
+        role="img"
+        aria-label={`d[${city(target)}] après chaque passe`}
+      >
+        <polyline
+          points={points.map((p) => `${x(p.pass)},${y(p.d)}`).join(" ")}
+          fill="none"
+          className="stroke-route-alt-1"
+          strokeWidth={2.5}
+        />
         {points.map((p) => (
           <g key={p.pass}>
             <circle cx={x(p.pass)} cy={y(p.d)} r={3.5} className="fill-route-alt-1" />
-            <text x={x(p.pass)} y={H - 3} textAnchor="middle" className="fill-muted-foreground text-[9px]">
+            <text
+              x={x(p.pass)}
+              y={H - 3}
+              textAnchor="middle"
+              className="fill-muted-foreground text-[9px]"
+            >
               {p.pass}
             </text>
           </g>

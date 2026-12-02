@@ -1,7 +1,14 @@
 // Complexity bench: the three algorithms of the course on random graphs, counting elementary operations
 // (key comparisons and arc examinations) instead of milliseconds, which depend on the machine.
 
-export type BenchGraph = { V: number; from: Int32Array; to: Int32Array; w: Float64Array; adjStart: Int32Array; adj: Int32Array };
+export type BenchGraph = {
+  V: number;
+  from: Int32Array;
+  to: Int32Array;
+  w: Float64Array;
+  adjStart: Int32Array;
+  adj: Int32Array;
+};
 
 /** Small, fast, seedable PRNG (mulberry32): the same seed always gives the same graphs. */
 export function rng(seed: number) {
@@ -199,15 +206,47 @@ export function bellmanFordOps(g: BenchGraph, s = 0) {
 }
 
 export type Density = "sparse" | "dense" | "worst";
-export const DENSITY: Record<Density, { name: string; label: string; E: (V: number) => number; sizes: number[] }> = {
-  sparse: { name: "Clairsemé", label: "Graphe aléatoire clairsemé, E ≈ 3V, comme un réseau routier", E: (V) => 3 * V, sizes: [100, 200, 400, 800, 1600, 3200, 6400] },
-  dense: { name: "Dense", label: "Graphe aléatoire dense, E ≈ V²/4", E: (V) => Math.floor((V * V) / 4), sizes: [50, 100, 200, 300, 400, 600, 800] },
-  worst: { name: "Pire cas du tas", label: "Graphe construit pour que chaque arc améliore une distance : E = V(V − 1)/2 insertions dans le tas", E: (V) => (V * (V - 1)) / 2, sizes: [50, 100, 200, 300, 400, 500, 600] },
+export const DENSITY: Record<
+  Density,
+  { name: string; label: string; E: (V: number) => number; sizes: number[] }
+> = {
+  sparse: {
+    name: "Clairsemé",
+    label: "Graphe aléatoire clairsemé, E ≈ 3V, comme un réseau routier",
+    E: (V) => 3 * V,
+    sizes: [100, 200, 400, 800, 1600, 3200, 6400],
+  },
+  dense: {
+    name: "Dense",
+    label: "Graphe aléatoire dense, E ≈ V²/4",
+    E: (V) => Math.floor((V * V) / 4),
+    sizes: [50, 100, 200, 300, 400, 600, 800],
+  },
+  worst: {
+    name: "Pire cas du tas",
+    label:
+      "Graphe construit pour que chaque arc améliore une distance : E = V(V − 1)/2 insertions dans le tas",
+    E: (V) => (V * (V - 1)) / 2,
+    sizes: [50, 100, 200, 300, 400, 500, 600],
+  },
 };
 
-export type BenchRow = { V: number; E: number; heap: number; array: number; bf: number; bfPasses: number; agree: boolean };
+export type BenchRow = {
+  V: number;
+  E: number;
+  heap: number;
+  array: number;
+  bf: number;
+  bfPasses: number;
+  agree: boolean;
+};
 
-export function benchOne(V: number, E: number, seed: number, density: Density = "sparse"): BenchRow {
+export function benchOne(
+  V: number,
+  E: number,
+  seed: number,
+  density: Density = "sparse",
+): BenchRow {
   const g = density === "worst" ? worstCaseGraph(V, seed + V) : randomGraph(V, E, seed + V);
   const h = dijkstraHeapOps(g);
   const a = dijkstraArrayOps(g);

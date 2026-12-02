@@ -8,7 +8,10 @@ export type Algo = "dijkstra" | "bellman-ford";
 
 export const TRUCK = VEHICLES.find((v) => v.id === "CAM-01")!;
 
-export const ACTS: Record<Act, { label: string; short: string; origin: string; destination: string; story: string }> = {
+export const ACTS: Record<
+  Act,
+  { label: string; short: string; origin: string; destination: string; story: string }
+> = {
   aller: {
     label: "Acte 1 · L'aller",
     short: "Aller",
@@ -70,7 +73,8 @@ export function thresholds(max = 80000): { wrong: number; cycle: number } {
   return { wrong: first(2), cycle: first(3) };
 }
 
-export const fmtD = (n: number | undefined) => (n === undefined || !Number.isFinite(n) ? "∞" : fmtInt(n).replace("-", "−"));
+export const fmtD = (n: number | undefined) =>
+  n === undefined || !Number.isFinite(n) ? "∞" : fmtInt(n).replace("-", "−");
 
 /** One plain sentence per step, using the vocabulary of the lecture. */
 export function narrate(step: Step, trace: Trace, target: string): string {
@@ -141,5 +145,7 @@ export function durationOf(step: Step, algo: Algo): number {
 
 /** Big steps for the "coarse" step mode. */
 export const isMilestone = (step: Step) =>
-  ["extract", "finish", "pass-end", "early-stop", "check", "cycle", "no-cycle", "init"].includes(step.kind) ||
+  ["extract", "finish", "pass-end", "early-stop", "check", "cycle", "no-cycle", "init"].includes(
+    step.kind,
+  ) ||
   (step.kind === "blocked-settled" && step.after! < step.before!);

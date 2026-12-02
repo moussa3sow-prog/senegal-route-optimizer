@@ -6,7 +6,12 @@ import type { Step } from "@/lib/trace";
  * One clock for every animation: the screen shows `steps[index]` and nothing else.
  * Play, pause, step, jump and rewind are just changes of `index`, so all views stay in sync.
  */
-export function usePlayer(steps: Step[], durationOf: (step: Step) => number, isMilestone: (step: Step) => boolean, resetKey: string) {
+export function usePlayer(
+  steps: Step[],
+  durationOf: (step: Step) => number,
+  isMilestone: (step: Step) => boolean,
+  resetKey: string,
+) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -61,5 +66,17 @@ export function usePlayer(steps: Step[], durationOf: (step: Step) => number, isM
     });
   }, [clamped, last]);
 
-  return { index: clamped, step: steps[clamped]!, playing, setPlaying, toggle, next, prev, go, speed, setSpeed, last };
+  return {
+    index: clamped,
+    step: steps[clamped]!,
+    playing,
+    setPlaying,
+    toggle,
+    next,
+    prev,
+    go,
+    speed,
+    setSpeed,
+    last,
+  };
 }
