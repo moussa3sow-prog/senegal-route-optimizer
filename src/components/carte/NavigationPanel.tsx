@@ -79,26 +79,31 @@ export function NavigationPanel(props: {
           <p className="text-xs leading-relaxed text-muted-foreground">
             Pour chaque sortie de {city(node)} : <strong className="text-foreground">segment</strong> + <strong className="text-foreground">reste jusqu'à {city(destination)}</strong> (Dijkstra relancé depuis le voisin, sommets déjà traversés exclus). Critère : {CRITERION_NAME[criterion]}.
           </p>
-          {candidates.length === 0 && <p className="rounded-lg bg-warning-soft p-3 text-sm text-warning-foreground">Aucune sortie possible depuis ce sommet.</p>}
+          {open.length === 0 && <p className="rounded-lg bg-warning-soft p-3 text-sm text-warning-foreground">Aucune sortie possible depuis ce sommet, même en faisant demi-tour.</p>}
+          {open.some((c) => c.backtrack) && (
+            <p className="rounded-lg bg-warning-soft p-3 text-sm text-warning-foreground">
+              Impasse : toutes les sorties vers {city(destination)} sans repasser par un sommet traversé sont fermées. Le camion fait demi-tour : les sommets déjà traversés sont de nouveau autorisés.
+            </p>
+          )}
           <ul className="space-y-2">
             {candidates.map((c) => {
-              const isChosen = chosen?.to === c.to;
-              const isBest = best?.to === c.to;
+              const isChosen = chosen?.edgeId === c.edgeId;
+              const isBest = best?.edgeId === c.edgeId;
               if (c.total === null || c.remaining === null) {
                 return (
-                  <li key={c.to} className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">
+                  <li key={c.edgeId} className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">
                     <span className="font-semibold text-foreground">{city(c.to)}</span> · {c.leg.road} ·{" "}
                     {c.leg.closed ? "route fermée, retirée du graphe" : `aucun chemin vers ${city(destination)} sans repasser par un sommet traversé`}
                   </li>
                 );
               }
               return (
-                <li key={c.to}>
+                <li key={c.edgeId}>
                   <button
                     type="button"
                     aria-pressed={isChosen}
                     aria-label={`Passer par ${city(c.to)}, total ${fmt(c.total)}`}
-                    onClick={() => navigation.choose(c.to)}
+                    onClick={() => navigation.choose(c.edgeId)}
                     className={`block w-full rounded-xl border p-3 text-left transition-colors ${isChosen ? "border-primary bg-primary-soft" : "border-border bg-card hover:border-input"}`}
                   >
                     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
@@ -135,7 +140,7 @@ export function NavigationPanel(props: {
 
           {best && chosen && best.total !== null && chosen.total !== null && (
             <p className="rounded-lg bg-muted p-3 text-xs leading-relaxed">
-              {chosen.to !== best.to
+              {chosen.edgeId !== best.edgeId
                 ? `Vous passez par ${city(chosen.to)} : ${fmt(chosen.total - best.total)} de plus que le choix de Dijkstra (${city(best.to)}).`
                 : runnerUp?.total != null
                   ? `Dijkstra retient ${city(best.to)} : total le plus faible, ${fmt(runnerUp.total - best.total)} de moins que par ${city(runnerUp.to)}.`

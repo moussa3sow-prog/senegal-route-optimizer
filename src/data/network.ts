@@ -156,3 +156,26 @@ export const TRUCK_TIME_FACTOR = 1.3;
 
 export const hubById = (id: string) => HUBS.find((h) => h.id === id);
 export const edgeById = (id: string) => EDGES.find((e) => e.id === id);
+
+/**
+ * Return-freight offer (act 3 of the demo): after the delivery the truck must go back to Dakar empty.
+ * Baol Agro pays to carry groundnuts from Diourbel to Fatick, in that direction only, so on the cost
+ * criterion the arc Diourbel → Fatick weighs (transport + tolls − revenue) and can become negative.
+ * With CAM-01 (520 FCFA/km) the thresholds are exact:
+ *   - below 35 100 FCFA the detour is not worth it (Dijkstra and Bellman-Ford agree);
+ *   - between 35 100 and 47 736 FCFA Dijkstra misses the cheaper return, Bellman-Ford finds it;
+ *   - above 47 736 FCFA (= 2 × 23 868, a Diourbel ⇄ Fatick round trip) the cycle is negative.
+ */
+export type FreightOffer = { id: string; from: string; to: string; shipper: string; cargo: string; tons: number; revenue: number };
+
+export const FREIGHT_OFFER: FreightOffer = {
+  id: "fret-arachide",
+  from: "dio",
+  to: "fat",
+  shipper: "Baol Agro (fictif)",
+  cargo: "Arachide décortiquée",
+  tons: 8,
+  revenue: 42000,
+};
+
+export const RETURN_TRIP = { origin: "kao", destination: "dkr" } as const;

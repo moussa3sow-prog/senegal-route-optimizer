@@ -97,7 +97,7 @@ export function CartePage() {
       deciding: nav.phase === "decision",
       candidates: navigation.candidates
         .filter((c) => c.total !== null)
-        .map((c) => ({ edgeId: c.edgeId, chosen: c.to === navigation.chosen?.to, label: `${hubById(c.to)?.city} · ${fmtCriterion(c.total ?? 0, criterion)}` })),
+        .map((c) => ({ edgeId: c.edgeId, chosen: c.edgeId === navigation.chosen?.edgeId, label: `${hubById(c.to)?.city} · ${fmtCriterion(c.total ?? 0, criterion)}` })),
       follow,
       label: nav.phase === "decision" ? `${vehicle.id} · calcul en cours` : nav.phase === "arrived" ? `${vehicle.id} · arrivé` : `${vehicle.id} · vers ${hubById(nav.current?.to ?? "")?.city}`,
       viewKey: `${node}:${nav.phase}`,
@@ -105,7 +105,7 @@ export function CartePage() {
   }, [nav, navigation.candidates, navigation.chosen, follow, vehicle.id, criterion]);
   const pickCandidate = (edgeId: string) => {
     const candidate = navigation.candidates.find((c) => c.edgeId === edgeId);
-    if (candidate) navigation.choose(candidate.to);
+    if (candidate) navigation.choose(candidate.edgeId);
   };
 
   const edgeDisplay = useMemo(() => {

@@ -8,7 +8,7 @@ export type NavState = {
   visited: string[];
   legs: Leg[];
   phase: "decision" | "driving" | "arrived";
-  /** Neighbour picked by hand at the current vertex, instead of Dijkstra's choice. */
+  /** Road (edge id) picked by hand at the current vertex, instead of Dijkstra's choice. Keyed by road, not by city, so two parallel roads stay distinct. */
   override: string | null;
   current: Candidate | null;
   t: number;
@@ -45,7 +45,7 @@ export function useNavigation(input: { destination: string; criterion: Criterion
   );
   const open = candidates.filter((c) => c.total !== null);
   const best = open[0] ?? null;
-  const chosen = open.find((c) => c.to === nav?.override) ?? best;
+  const chosen = open.find((c) => c.edgeId === nav?.override) ?? best;
 
   const start = useCallback(
     (origin: string) =>
@@ -53,7 +53,7 @@ export function useNavigation(input: { destination: string; criterion: Criterion
     [destination],
   );
   const stop = useCallback(() => setNav(null), []);
-  const choose = useCallback((to: string) => setNav((n) => (n && n.phase === "decision" ? { ...n, override: to } : n)), []);
+  const choose = useCallback((edgeId: string) => setNav((n) => (n && n.phase === "decision" ? { ...n, override: edgeId } : n)), []);
   const togglePause = useCallback(() => setNav((n) => (n ? { ...n, paused: !n.paused } : n)), []);
   const go = useCallback(() => {
     if (!chosen) return;
@@ -87,7 +87,7 @@ export function useNavigation(input: { destination: string; criterion: Criterion
     });
   }, [reached, destination]);
 
-  const chosenTo = chosen?.to;
+  const chosenTo = chosen?.edgeId;
   useEffect(() => {
     if (!auto || !deciding || !chosenTo) return;
     const timer = setTimeout(go, AUTO_DELAY_S * 1000);

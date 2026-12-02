@@ -55,15 +55,24 @@ export function edgeMetrics(edge: RoadEdge, vehicle: Vehicle, active: readonly s
 const weightOf = (m: EdgeMetrics, criterion: Criterion) =>
   criterion === "cost" ? m.cost : criterion === "distance" ? m.km : m.minutes;
 
-/** The graph Dijkstra runs on: one arc per direction of every open road, weighted by the criterion. */
-export function buildGraph(criterion: Criterion, vehicle: Vehicle, active: readonly string[]): Graph {
+/** A paid load on one direction of a road: on the cost criterion it lowers that arc only. */
+export type Freight = { from: string; to: string; revenue: number };
+
+/**
+ * The directed graph the algorithms run on: one arc per direction of every open road, weighted by the
+ * criterion. Each direction has its own weight: a freight revenue applies to its direction only, so a
+ * paid load never turns the return trip into a free loop by mistake.
+ */
+export function buildGraph(criterion: Criterion, vehicle: Vehicle, active: readonly string[], freight: readonly Freight[] = []): Graph {
   const arcs: Arc[] = [];
+  const revenue = (from: string, to: string) =>
+    criterion === "cost" ? freight.filter((f) => f.from === from && f.to === to).reduce((s, f) => s + f.revenue, 0) : 0;
   for (const edge of EDGES) {
     const m = edgeMetrics(edge, vehicle, active);
     if (m.closed) continue; // a closed road is removed, never given an arbitrary weight
     const weight = weightOf(m, criterion);
-    arcs.push({ id: `${edge.id}:${edge.a}>${edge.b}`, from: edge.a, to: edge.b, weight, edgeId: edge.id });
-    arcs.push({ id: `${edge.id}:${edge.b}>${edge.a}`, from: edge.b, to: edge.a, weight, edgeId: edge.id });
+    arcs.push({ id: `${edge.id}:${edge.a}>${edge.b}`, from: edge.a, to: edge.b, weight: weight - revenue(edge.a, edge.b), edgeId: edge.id });
+    arcs.push({ id: `${edge.id}:${edge.b}>${edge.a}`, from: edge.b, to: edge.a, weight: weight - revenue(edge.b, edge.a), edgeId: edge.id });
   }
   return { nodes: HUBS.map((h) => h.id), arcs };
 }
@@ -121,6 +130,8 @@ export type Candidate = {
   minutes: number;
   cost: number;
   stats: { extractions: number; relaxations: number };
+  /** True when the truck has to go back through a vertex it already visited (dead end). */
+  backtrack: boolean;
 };
 
 /**
@@ -136,12 +147,25 @@ export function decisionAt(input: {
   active: readonly string[];
 }): Candidate[] {
   const graph = buildGraph(input.criterion, input.vehicle, input.active);
-  const blocked = new Set([...input.visited, input.node]);
+  const strict = candidatesAt(input, graph, new Set([...input.visited, input.node]), false);
+  if (strict.some((c) => c.total !== null)) return strict;
+  // Dead end (a road closed while driving): a real truck turns back. Visited vertices are allowed again,
+  // only the current one stays blocked so the rest of the trip is still a simple path.
+  const back = candidatesAt(input, graph, new Set([input.node]), true);
+  return back.some((c) => c.total !== null) ? back : strict;
+}
+
+function candidatesAt(
+  input: { node: string; destination: string; criterion: Criterion; vehicle: Vehicle; active: readonly string[] },
+  graph: Graph,
+  blocked: Set<string>,
+  backtrack: boolean,
+): Candidate[] {
   const out: Candidate[] = [];
   for (const edge of EDGES) {
     if (edge.a !== input.node && edge.b !== input.node) continue;
     const to = edge.a === input.node ? edge.b : edge.a;
-    if (blocked.has(to)) continue;
+    if (to === input.node || (blocked.has(to) && !backtrack)) continue;
     const m = edgeMetrics(edge, input.vehicle, input.active);
     const weight = weightOf(m, input.criterion);
     const result = m.closed ? null : dijkstra(graph, to, { nodes: blocked });
@@ -161,6 +185,7 @@ export function decisionAt(input: {
       minutes: sum((x) => x.minutes),
       cost: sum((x) => x.cost),
       stats: result?.stats ?? { extractions: 0, relaxations: 0 },
+      backtrack,
     });
   }
   return out.sort((a, b) => (a.total ?? Infinity) - (b.total ?? Infinity));

@@ -13,6 +13,9 @@ export class NegativeWeightError extends Error {
 
 type HeapItem = { key: number; node: string };
 
+/** Smaller key first; equal keys are broken by vertex id so that every run is deterministic. */
+const less = (a: HeapItem, b: HeapItem) => a.key < b.key || (a.key === b.key && a.node < b.node);
+
 class BinaryMinHeap {
   private items: HeapItem[] = [];
 
@@ -26,7 +29,7 @@ class BinaryMinHeap {
     let i = h.length - 1;
     while (i > 0) {
       const parent = (i - 1) >> 1;
-      if (h[parent]!.key <= h[i]!.key) break;
+      if (!less(h[i]!, h[parent]!)) break;
       [h[parent], h[i]] = [h[i]!, h[parent]!];
       i = parent;
     }
@@ -43,8 +46,8 @@ class BinaryMinHeap {
         const l = 2 * i + 1;
         const r = l + 1;
         let m = i;
-        if (l < h.length && h[l]!.key < h[m]!.key) m = l;
-        if (r < h.length && h[r]!.key < h[m]!.key) m = r;
+        if (l < h.length && less(h[l]!, h[m]!)) m = l;
+        if (r < h.length && less(h[r]!, h[m]!)) m = r;
         if (m === i) break;
         [h[m], h[i]] = [h[i]!, h[m]!];
         i = m;
@@ -118,6 +121,8 @@ export function pathTo(result: DijkstraResult, source: string, target: string): 
 }
 
 const sameNodes = (a: string[], b: string[]) => a.length === b.length && a.every((n, i) => n === b[i]);
+/** Two paths are the same only if they use the same arcs: two parallel roads between the same cities are two paths. */
+const sameArcs = (a: Arc[], b: Arc[]) => a.length === b.length && a.every((arc, i) => arc.id === b[i]!.id);
 
 /** Yen's algorithm: the k cheapest loopless paths, cheapest first. Each spur search is a Dijkstra run. */
 export function kShortestPaths(graph: Graph, source: string, target: string, k: number): Path[] {
@@ -136,7 +141,7 @@ export function kShortestPaths(graph: Graph, source: string, target: string, k: 
       const blockedArcs = new Set<string>();
       for (const p of found) {
         const next = p.arcs[j];
-        if (next && sameNodes(p.nodes.slice(0, j + 1), rootNodes)) blockedArcs.add(next.id);
+        if (next && sameNodes(p.nodes.slice(0, j + 1), rootNodes) && sameArcs(p.arcs.slice(0, j), rootArcs)) blockedArcs.add(next.id);
       }
       const blockedNodes = new Set(rootNodes.slice(0, -1));
 
@@ -151,7 +156,7 @@ export function kShortestPaths(graph: Graph, source: string, target: string, k: 
         arcs: [...rootArcs, ...spur.arcs],
         cost: rootArcs.reduce((s, a) => s + a.weight, 0) + spur.cost,
       };
-      const known = [...found, ...candidates].some((p) => sameNodes(p.nodes, total.nodes));
+      const known = [...found, ...candidates].some((p) => sameArcs(p.arcs, total.arcs));
       if (!known) candidates.push(total);
     }
     if (candidates.length === 0) break;
