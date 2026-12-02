@@ -33,6 +33,11 @@ const LAYERS: { id: LayerKey; label: string; pin: string }[] = [
 const ROUTE_DOT = ["bg-primary", "bg-route-alt-1", "bg-route-alt-2"];
 
 const cityPath = (route: RouteOption) => route.nodes.map((id) => hubById(id)?.city ?? id);
+/** Roads of a route: two routes through the same cities differ only by their roads (motorway or national). */
+const roadSummary = (route: RouteOption) => {
+  const roads = route.edgeIds.map((id) => EDGES.find((e) => e.id === id)?.road ?? id);
+  return roads.filter((r, i) => r !== roads[i - 1]).join(" · ");
+};
 const valueOf = (route: RouteOption, criterion: Criterion) =>
   criterion === "cost" ? route.cost : criterion === "distance" ? route.km : route.minutes;
 const fmtValue = fmtCriterion;
@@ -77,7 +82,7 @@ export function CartePage() {
   const best = routes[0];
   const shownIndex = Math.min(picked, Math.max(routes.length - 1, 0));
   const shown = routes[shownIndex];
-  const routesKey = routes.map((r) => r.nodes.join("-")).join("|");
+  const routesKey = routes.map((r) => r.edgeIds.join("-")).join("|");
 
   useEffect(() => {
     setPicked(0);
@@ -97,7 +102,7 @@ export function CartePage() {
       deciding: nav.phase === "decision",
       candidates: navigation.candidates
         .filter((c) => c.total !== null)
-        .map((c) => ({ edgeId: c.edgeId, chosen: c.edgeId === navigation.chosen?.edgeId, label: `${hubById(c.to)?.city} · ${fmtCriterion(c.total ?? 0, criterion)}` })),
+        .map((c) => ({ edgeId: c.edgeId, chosen: c.edgeId === navigation.chosen?.edgeId, label: `${hubById(c.to)?.city} par ${c.leg.road} · ${fmtCriterion(c.total ?? 0, criterion)}` })),
       follow,
       label: nav.phase === "decision" ? `${vehicle.id} · calcul en cours` : nav.phase === "arrived" ? `${vehicle.id} · arrivé` : `${vehicle.id} · vers ${hubById(nav.current?.to ?? "")?.city}`,
       viewKey: `${node}:${nav.phase}`,
@@ -127,7 +132,7 @@ export function CartePage() {
   const mapRoutes = useMemo(() => routes.map((r) => ({ nodes: r.nodes, edgeIds: r.edgeIds })), [routes]);
   const matches = query.trim().length < 2 ? [] : SEARCH_INDEX.filter((s) => `${s.label} ${s.hint}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 6);
 
-  const changed = active.length > 0 && baseline && best && baseline.nodes.join() !== best.nodes.join();
+  const changed = active.length > 0 && baseline && best && baseline.edgeIds.join() !== best.edgeIds.join();
   const delta = baseline && best ? valueOf(best, criterion) - valueOf(baseline, criterion) : 0;
   const hitPerturbations = baseline ? PERTURBATIONS.filter((p) => active.includes(p.id) && baseline.edgeIds.includes(p.edgeId)) : [];
 
@@ -222,7 +227,7 @@ export function CartePage() {
                 const isShown = i === shownIndex;
                 const gap = best ? valueOf(route, criterion) - valueOf(best, criterion) : 0;
                 return (
-                  <li key={route.nodes.join("-")}>
+                  <li key={route.edgeIds.join("-")}>
                     <div className={`rounded-xl border transition-colors ${isShown ? "border-primary bg-primary-soft" : "border-border bg-card hover:border-input"}`}>
                       <button type="button" onClick={() => setPicked(i)} aria-pressed={isShown} className="block w-full p-3 text-left">
                         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
@@ -237,6 +242,7 @@ export function CartePage() {
                           )}
                         </div>
                         <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{cityPath(route).join(" › ")}</p>
+                        <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground/80">par {roadSummary(route)}</p>
                         <dl className="mt-2.5 grid grid-cols-3 gap-2">
                           {(
                             [

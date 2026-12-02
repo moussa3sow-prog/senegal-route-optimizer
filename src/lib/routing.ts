@@ -35,7 +35,11 @@ export type RouteOption = {
 };
 
 /** Edge values for a vehicle under the active perturbations. Weights never go negative. */
-export function edgeMetrics(edge: RoadEdge, vehicle: Vehicle, active: readonly string[]): EdgeMetrics {
+export function edgeMetrics(
+  edge: RoadEdge,
+  vehicle: Vehicle,
+  active: readonly string[],
+): EdgeMetrics {
   const perturbations = PERTURBATIONS.filter((p) => p.edgeId === edge.id && active.includes(p.id));
   const costFactor = perturbations.reduce((f, p) => f * p.costFactor, 1);
   const timeFactor = perturbations.reduce((f, p) => f * p.timeFactor, 1);
@@ -63,16 +67,35 @@ export type Freight = { from: string; to: string; revenue: number };
  * criterion. Each direction has its own weight: a freight revenue applies to its direction only, so a
  * paid load never turns the return trip into a free loop by mistake.
  */
-export function buildGraph(criterion: Criterion, vehicle: Vehicle, active: readonly string[], freight: readonly Freight[] = []): Graph {
+export function buildGraph(
+  criterion: Criterion,
+  vehicle: Vehicle,
+  active: readonly string[],
+  freight: readonly Freight[] = [],
+): Graph {
   const arcs: Arc[] = [];
   const revenue = (from: string, to: string) =>
-    criterion === "cost" ? freight.filter((f) => f.from === from && f.to === to).reduce((s, f) => s + f.revenue, 0) : 0;
+    criterion === "cost"
+      ? freight.filter((f) => f.from === from && f.to === to).reduce((s, f) => s + f.revenue, 0)
+      : 0;
   for (const edge of EDGES) {
     const m = edgeMetrics(edge, vehicle, active);
     if (m.closed) continue; // a closed road is removed, never given an arbitrary weight
     const weight = weightOf(m, criterion);
-    arcs.push({ id: `${edge.id}:${edge.a}>${edge.b}`, from: edge.a, to: edge.b, weight: weight - revenue(edge.a, edge.b), edgeId: edge.id });
-    arcs.push({ id: `${edge.id}:${edge.b}>${edge.a}`, from: edge.b, to: edge.a, weight: weight - revenue(edge.b, edge.a), edgeId: edge.id });
+    arcs.push({
+      id: `${edge.id}:${edge.a}>${edge.b}`,
+      from: edge.a,
+      to: edge.b,
+      weight: weight - revenue(edge.a, edge.b),
+      edgeId: edge.id,
+    });
+    arcs.push({
+      id: `${edge.id}:${edge.b}>${edge.a}`,
+      from: edge.b,
+      to: edge.a,
+      weight: weight - revenue(edge.b, edge.a),
+      edgeId: edge.id,
+    });
   }
   return { nodes: HUBS.map((h) => h.id), arcs };
 }
@@ -156,7 +179,13 @@ export function decisionAt(input: {
 }
 
 function candidatesAt(
-  input: { node: string; destination: string; criterion: Criterion; vehicle: Vehicle; active: readonly string[] },
+  input: {
+    node: string;
+    destination: string;
+    criterion: Criterion;
+    vehicle: Vehicle;
+    active: readonly string[];
+  },
   graph: Graph,
   blocked: Set<string>,
   backtrack: boolean,
@@ -170,7 +199,16 @@ function candidatesAt(
     const weight = weightOf(m, input.criterion);
     const result = m.closed ? null : dijkstra(graph, to, { nodes: blocked });
     const rest = result ? pathTo(result, to, input.destination) : null;
-    const all = [m, ...(rest?.arcs ?? []).map((arc) => edgeMetrics(EDGES.find((e) => e.id === arc.edgeId)!, input.vehicle, input.active))];
+    const all = [
+      m,
+      ...(rest?.arcs ?? []).map((arc) =>
+        edgeMetrics(
+          EDGES.find((e) => e.id === arc.edgeId)!,
+          input.vehicle,
+          input.active,
+        ),
+      ),
+    ];
     const sum = (pick: (x: EdgeMetrics) => number) => all.reduce((s, x) => s + pick(x), 0);
     out.push({
       to,
@@ -208,4 +246,8 @@ export const fmtDuration = (minutes: number) => {
   return h === 0 ? `${m}\u00a0min` : `${h}\u00a0h\u00a0${String(m).padStart(2, "0")}`;
 };
 export const fmtCriterion = (value: number, criterion: Criterion) =>
-  criterion === "cost" ? fmtFcfa(value) : criterion === "distance" ? fmtKm(value) : fmtDuration(value);
+  criterion === "cost"
+    ? fmtFcfa(value)
+    : criterion === "distance"
+      ? fmtKm(value)
+      : fmtDuration(value);

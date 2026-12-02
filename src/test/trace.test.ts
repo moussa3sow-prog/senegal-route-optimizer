@@ -108,25 +108,26 @@ describe("Acte 3 : fret retour Diourbel → Fatick", () => {
 
   it("zone 1 (recette 30 000) : les deux algorithmes sont d'accord", () => {
     const r = run(30000);
-    expect(r.dPath!.cost).toBe(112568);
-    expect(r.bfPath!.cost).toBe(112568);
+    expect(r.dPath!.cost).toBe(104900);
+    expect(r.bfPath!.cost).toBe(104900);
   });
 
-  it("zone 2 (recette 42 000) : Dijkstra rate le retour à 105 668 FCFA par Diourbel", () => {
+  it("zone 2 (recette 42 000) : Dijkstra rate le retour à 99 304 FCFA par Diourbel", () => {
     const r = run(42000);
-    expect(r.dPath!.cost).toBe(112568);
-    expect(r.bfPath!.cost).toBe(105668);
-    expect(r.bfPath!.nodes).toEqual(["kao", "dio", "fat", "mbo", "dia", "dkr"]);
+    expect(r.dPath!.cost).toBe(104900);
+    expect(r.bfPath!.cost).toBe(99304);
+    expect(r.bfPath!.nodes).toEqual(["kao", "dio", "fat", "mbo", "dia", "rfq", "dkr"]);
     const ignored = r.d.steps.find((s) => s.kind === "blocked-settled" && s.after! < s.before!);
     expect(ignored?.arc?.from).toBe("dio");
     expect(ignored?.arc?.to).toBe("fat");
     expect(ignored?.after).toBe(16500);
-    expect(ignored?.before).toBe(23400);
+    // Fatick was settled at 22 096 by the new motorway before Diourbel was extracted.
+    expect(ignored?.before).toBe(22096);
   });
 
-  it("seuils exacts : 35 100 et 47 736 FCFA", () => {
-    expect(run(35100).bfPath!.cost).toBe(112568);
-    expect(run(35101).bfPath!.cost).toBe(112567);
+  it("seuils exacts : 36 404 et 47 736 FCFA", () => {
+    expect(run(36404).bfPath!.cost).toBe(104900);
+    expect(run(36405).bfPath!.cost).toBe(104899);
     expect(run(47736).bf.negativeCycle).toBeNull();
     expect(run(47737).bf.negativeCycle).not.toBeNull();
   });
@@ -151,13 +152,14 @@ describe("Multigraphe et navigation", () => {
   });
 
   it("impasse en cours de route : le camion peut faire demi-tour", () => {
+    // At Touba, every neighbour (Diourbel by two roads, Louga) has already been visited.
     const c = decisionAt({
-      node: "mbo",
+      node: "tou",
       destination: "kao",
-      visited: ["dkr", "dia", "thi"],
+      visited: ["dkr", "dia", "thi", "dio", "lou"],
       criterion: "cost",
       vehicle: truck,
-      active: ["p-ferme"],
+      active: [],
     });
     const open = c.filter((x) => x.total !== null);
     expect(open.length).toBeGreaterThan(0);

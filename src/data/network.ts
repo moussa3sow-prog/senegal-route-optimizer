@@ -31,7 +31,13 @@ export type Entity = {
   lng: number;
 };
 
-export type RoadEdge = { id: string; a: string; b: string; road: string; km: number; minutes: number; toll: number };
+/**
+ * A road between two hubs. Several roads may link the same two hubs (motorway and national road):
+ * the graph is a multigraph and every algorithm identifies a road by its id, never by its two cities.
+ * `schematic`: the drawn line follows the parallel road until the real trace is fetched (scripts/fetch-geometries.mjs);
+ * km, minutes and toll of those roads are estimates documented in `source`.
+ */
+export type RoadEdge = { id: string; a: string; b: string; road: string; km: number; minutes: number; toll: number; schematic?: boolean; source?: string };
 
 export type VehicleStatus = "Disponible" | "En chargement" | "En livraison" | "En pause" | "Indisponible";
 
@@ -85,12 +91,13 @@ export const HUBS: Hub[] = [
   { id: "stl", kind: "entrepot", name: "Entrepôt du Fleuve", city: "Saint-Louis", address: "Sor, route de Khor (adresse fictive)", description: "Entrepôt desservant la vallée du fleuve.", status: "Opérationnel", capacity: "3 300 palettes", stock: "51 % occupé", lat: 16.025, lng: -16.48 },
   { id: "tam", kind: "centre", name: "Plateforme de l'Est", city: "Tambacounda", address: "Quartier Dépôt, lot 12 (adresse fictive)", description: "Centre de distribution pour l'est du pays.", status: "Opérationnel", capacity: "4 100 palettes", stock: "46 % occupé", lat: 13.77, lng: -13.67 },
   { id: "zig", kind: "port", name: "Port de Ziguinchor", city: "Ziguinchor", address: "Quai du fleuve Casamance (adresse fictive)", description: "Port secondaire desservant la Casamance.", status: "Opérationnel", capacity: "2 000 conteneurs", stock: "39 % occupé", lat: 12.575, lng: -16.265 },
+  { id: "rfq", kind: "centre", name: "Relais de Rufisque", city: "Rufisque", address: "Route nationale 1, sortie est (adresse fictive)", description: "Passage obligé de la RN1 : gratuite mais encombrée, l'alternative à l'autoroute à péage.", status: "Opérationnel", capacity: "1 200 palettes", stock: "44 % occupé", lat: 14.716, lng: -17.273 },
 ];
 
 export const EDGES: RoadEdge[] = [
-  { id: "dkr-dia", a: "dkr", b: "dia", road: "Autoroute A1", km: 36.9, minutes: 36, toll: 3000 },
+  { id: "dkr-dia", a: "dkr", b: "dia", road: "Autoroute de l'Avenir", km: 36.9, minutes: 36, toll: 3000 },
   { id: "dia-thi", a: "dia", b: "thi", road: "N2", km: 32.0, minutes: 32, toll: 1500 },
-  { id: "dia-mbo", a: "dia", b: "mbo", road: "Autoroute A1", km: 55.8, minutes: 44, toll: 2500 },
+  { id: "dia-mbo", a: "dia", b: "mbo", road: "Autoroute AIBD–Mbour", km: 55.8, minutes: 44, toll: 2500 },
   { id: "thi-mbo", a: "thi", b: "mbo", road: "Route de Sindia", km: 56.1, minutes: 43, toll: 0 },
   { id: "thi-dio", a: "thi", b: "dio", road: "N3", km: 87.9, minutes: 71, toll: 0 },
   { id: "mbo-fat", a: "mbo", b: "fat", road: "N1", km: 68.2, minutes: 50, toll: 0 },
@@ -103,6 +110,14 @@ export const EDGES: RoadEdge[] = [
   { id: "lou-stl", a: "lou", b: "stl", road: "N2", km: 71.1, minutes: 63, toll: 0 },
   { id: "kao-tam", a: "kao", b: "tam", road: "N1", km: 276.4, minutes: 238, toll: 0 },
   { id: "kao-zig", a: "kao", b: "zig", road: "N4 (Transgambienne)", km: 254.4, minutes: 235, toll: 0 },
+  // Réseau 2026 : routes parallèles (autoroute à péage ou nationale gratuite).
+  { id: "dkr-rfq", a: "dkr", b: "rfq", road: "N1 (par Thiaroye)", km: 24.0, minutes: 50, toll: 0, schematic: true, source: "Estimation : RN1 urbaine, gratuite et encombrée" },
+  { id: "rfq-dia", a: "rfq", b: "dia", road: "N1", km: 13.0, minutes: 20, toll: 0, schematic: true, source: "Estimation" },
+  { id: "dia-mbo-n1", a: "dia", b: "mbo", road: "N1 (par Sindia)", km: 58.0, minutes: 68, toll: 0, schematic: true, source: "Estimation : nationale à travers les localités" },
+  { id: "mbo-fat-a", a: "mbo", b: "fat", road: "Autoroute Mbour–Fatick–Kaolack", km: 60.2, minutes: 33, toll: 2100, schematic: true, source: "100 km au total (inaugurée le 22 août 2026), répartis au prorata de la N1 ; péage estimé à 35 FCFA/km" },
+  { id: "fat-kao-a", a: "fat", b: "kao", road: "Autoroute Mbour–Fatick–Kaolack", km: 39.8, minutes: 22, toll: 1400, schematic: true, source: "Idem" },
+  { id: "thi-dio-a", a: "thi", b: "dio", road: "Autoroute Ila Touba", km: 73.6, minutes: 40, toll: 1600, schematic: true, source: "113 km Thiès–Touba, répartis au prorata de la N3 ; péage moyen 22 FCFA/km (ADS)" },
+  { id: "dio-tou-a", a: "dio", b: "tou", road: "Autoroute Ila Touba", km: 39.4, minutes: 22, toll: 900, schematic: true, source: "Idem" },
 ];
 
 export const ENTITIES: Entity[] = [
@@ -136,10 +151,10 @@ export const VEHICLES: Vehicle[] = [
 ];
 
 export const PERTURBATIONS: Perturbation[] = [
-  { id: "p-travaux", kind: "Travaux", edgeId: "fat-kao", detail: "Chaussée en réfection : coût ×2,6 et durée ×2,2", costFactor: 2.6, timeFactor: 2.2, tollExtra: 0, closed: false },
-  { id: "p-bouchon", kind: "Embouteillage", edgeId: "dkr-dia", detail: "Sortie de Dakar saturée : coût ×1,25 et durée ×1,8", costFactor: 1.25, timeFactor: 1.8, tollExtra: 0, closed: false },
-  { id: "p-ferme", kind: "Route fermée", edgeId: "mbo-fat", detail: "Liaison temporairement inaccessible", costFactor: 1, timeFactor: 1, tollExtra: 0, closed: true },
-  { id: "p-peage", kind: "Hausse du péage", edgeId: "dia-mbo", detail: "Frais de passage : + 6 000 FCFA", costFactor: 1, timeFactor: 1, tollExtra: 6000, closed: false },
+  { id: "p-travaux", kind: "Travaux", edgeId: "fat-kao-a", detail: "Autoroute Fatick–Kaolack en réfection : coût ×2,6 et durée ×2,2", costFactor: 2.6, timeFactor: 2.2, tollExtra: 0, closed: false },
+  { id: "p-bouchon", kind: "Embouteillage", edgeId: "dkr-rfq", detail: "RN1 saturée à Thiaroye : coût ×1,25 et durée ×1,8", costFactor: 1.25, timeFactor: 1.8, tollExtra: 0, closed: false },
+  { id: "p-ferme", kind: "Route fermée", edgeId: "mbo-fat-a", detail: "Autoroute Mbour–Fatick fermée dans les deux sens", costFactor: 1, timeFactor: 1, tollExtra: 0, closed: true },
+  { id: "p-peage", kind: "Hausse du péage", edgeId: "fat-kao-a", detail: "Péage Fatick–Kaolack : + 6 000 FCFA", costFactor: 1, timeFactor: 1, tollExtra: 6000, closed: false },
 ];
 
 export const ORDER = {
@@ -162,8 +177,9 @@ export const edgeById = (id: string) => EDGES.find((e) => e.id === id);
  * Baol Agro pays to carry groundnuts from Diourbel to Fatick, in that direction only, so on the cost
  * criterion the arc Diourbel → Fatick weighs (transport + tolls − revenue) and can become negative.
  * With CAM-01 (520 FCFA/km) the thresholds are exact:
- *   - below 35 100 FCFA the detour is not worth it (Dijkstra and Bellman-Ford agree);
- *   - between 35 100 and 47 736 FCFA Dijkstra misses the cheaper return, Bellman-Ford finds it;
+ *   - up to 36 404 FCFA the detour is not worth it (Dijkstra and Bellman-Ford agree);
+ *   - between 36 405 and 47 736 FCFA Dijkstra misses the cheaper return, Bellman-Ford finds it
+ *     (Fatick is settled at 22 096 by the new motorway before Diourbel is extracted);
  *   - above 47 736 FCFA (= 2 × 23 868, a Diourbel ⇄ Fatick round trip) the cycle is negative.
  */
 export type FreightOffer = { id: string; from: string; to: string; shipper: string; cargo: string; tons: number; revenue: number };

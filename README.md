@@ -10,7 +10,7 @@ une commande, de vraies routes, et les deux algorithmes animés pas à pas.
 npm install
 npm run dev        # développement : http://localhost:5173
 npm run build && npm run preview   # version de démonstration, en local, sans dépendre d'un hébergement
-npm test           # 25 tests
+npm test           # 31 tests
 ```
 
 Sans internet, la carte reste lisible : le contour du Sénégal et des pays voisins est embarqué dans l'application
@@ -26,14 +26,30 @@ Sans internet, la carte reste lisible : le contour du Sénégal et des pays vois
 
 ## Scénario de démonstration
 
-1. **Acte 1 · L'aller** (touche `1`). Dakar → Kaolack, poids positifs. On lance Dijkstra (`Espace`) : la vague part de Dakar, chaque ville extraite reçoit un cadenas. Touche `G` : la carte se redresse en graphe, comme au tableau.
-2. **Acte 3 · Le retour** (touche `3`). Le camion rentre à vide. Baol Agro (fictif) paie pour transporter de l'arachide **de Diourbel vers Fatick** : dans ce sens seulement, le poids de l'arc devient transport − recette.
-   - Recette ≤ 35 100 FCFA : les deux algorithmes sont d'accord (112 568 FCFA).
-   - Recette entre 35 101 et 47 736 FCFA (par défaut 42 000) : **Dijkstra se trompe**. Il fige Fatick à 23 400 avant d'examiner l'arc Diourbel → Fatick qui donnerait 16 500. Touche `E` : l'instant exact de l'erreur. Bellman-Ford (`B`) trouve 105 668 FCFA par Diourbel.
-   - Recette ≥ 47 737 FCFA (> 2 × 23 868, un aller-retour Diourbel ⇄ Fatick) : **cycle négatif**, détecté par la passe de contrôle et dessiné sur la carte.
-3. **Complexité** : clairsemé (le tas gagne largement), dense aléatoire (le tas gagne encore : E log V est un pire cas), pire cas du tas (le tableau O(V²) passe devant).
+Un seul voyage, raconté en trois actes (écran « Voir l'algorithme »).
 
-Les seuils ne sont pas saisis à la main : l'application les retrouve par recherche sur les données, et des tests les vérifient.
+1. **Acte 1 · L'aller** (touche `1`). Dakar → Kaolack au moindre coût. Dès Dakar, deux sorties : la RN1 gratuite par Rufisque ou l'autoroute à péage. Dijkstra (`Espace`) part de Dakar ; chaque ville extraite reçoit un cadenas. Résultat : 104 900 FCFA par les nationales puis la nouvelle autoroute Mbour–Fatick–Kaolack. Touche `G` : la carte se redresse en graphe, comme au tableau.
+2. **Acte 2 · L'imprévu** (touche `2`). Critère durée : le plan le plus rapide prend les autoroutes (départ 06 h 30, arrivée prévue 09 h 26). À 08 h 20, un accident bloque l'autoroute entre Fatick et Kaolack jusqu'à 11 h 00 (touche `A` pour y aller directement). Pas de demi-tour : à Fatick, Dijkstra est relancé, animé, avec arrêt anticipé dès que Kaolack est extrait. L'autoroute bloquée pèse attente + trajet. Nouveau plan par la N1 : arrivée 09 h 56. Un camion fantôme garde l'ancien plan et arrive à 11 h 29 : **1 h 33 gagnées**.
+3. **Acte 3 · Le retour** (touche `3`). Le camion rentre à vide. Baol Agro (fictif) paie pour transporter de l'arachide **de Diourbel vers Fatick** : dans ce sens seulement, le poids de l'arc devient transport − recette.
+   - Recette ≤ 36 404 FCFA : les deux algorithmes sont d'accord (104 900 FCFA).
+   - Recette entre 36 405 et 47 736 FCFA (par défaut 42 000) : **Dijkstra se trompe**. Il fige Fatick à 22 096 avant d'examiner l'arc Diourbel → Fatick qui donnerait 16 500. Touche `E` : l'instant exact de l'erreur. Bellman-Ford (`B`) trouve 99 304 FCFA par Diourbel.
+   - Recette ≥ 47 737 FCFA (> 2 × 23 868, un aller-retour Diourbel ⇄ Fatick) : **cycle négatif**, détecté par la passe de contrôle et dessiné sur la carte.
+4. **Complexité** : clairsemé (le tas gagne largement), dense aléatoire (le tas gagne encore : E log V est un pire cas), pire cas du tas (le tableau O(V²) passe devant).
+
+Tous ces chiffres sont vérifiés par les tests (`src/test/trace.test.ts`, `src/test/journey.test.ts`). Les seuils de l'acte 3 sont retrouvés par recherche sur les données, pas saisis à la main.
+
+## Réseau 2026
+
+13 villes et 22 routes. Entre deux mêmes villes, il peut y avoir deux routes (autoroute à péage et nationale gratuite) : le graphe est un **multigraphe**, et chaque algorithme identifie une route par son identifiant, jamais par ses deux villes.
+
+| Liaison | Autoroute | Nationale |
+| --- | --- | --- |
+| Dakar – Diamniadio | Autoroute de l'Avenir | N1 par Rufisque |
+| Diamniadio – Mbour | Autoroute AIBD–Mbour | N1 par Sindia |
+| Mbour – Fatick – Kaolack | Autoroute Mbour–Fatick–Kaolack (inaugurée le 22 août 2026, 100 km) | N1 |
+| Thiès – Diourbel – Touba | Autoroute Ila Touba (113 km) | N3 |
+
+Les tracés des routes ajoutées sont **schématiques** (ils suivent la route parallèle) et leurs km, minutes et péages sont des estimations documentées dans `src/data/network.ts`. Pour les remplacer par les tracés réels, depuis une machine connectée : `node scripts/fetch-geometries.mjs`, puis reporter les km et minutes affichés dans `network.ts`.
 
 ### Raccourcis clavier (écran « Voir l'algorithme »)
 
@@ -43,7 +59,8 @@ Les seuils ne sont pas saisis à la main : l'application les retrouve par recher
 | `→` / `←` | pas suivant / précédent ; avec `Maj`, étape clé suivante / précédente |
 | `Origine` / `Fin` | début / fin de l'exécution |
 | `D` / `B` | Dijkstra / Bellman-Ford |
-| `1` / `3` | acte 1 / acte 3 |
+| `1` / `2` / `3` | acte 1 / acte 2 / acte 3 |
+| `A` | (acte 2) avancer l'horloge juste avant l'alerte |
 | `G` | vue graphe ↔ carte |
 | `E` | (acte 3) aller à l'erreur de Dijkstra |
 

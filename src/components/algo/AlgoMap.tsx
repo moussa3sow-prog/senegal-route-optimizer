@@ -1,16 +1,24 @@
 import "leaflet/dist/leaflet.css";
 
 import L from "leaflet";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { GeoJSON, MapContainer, Marker, Polyline, TileLayer, useMap } from "react-leaflet";
 
 import basemap from "@/data/basemap.json";
 import { EDGES, HUBS } from "@/data/network";
-import { edgeLine, type LatLng } from "@/components/map/geometry";
+import { sliceLine, useRoadLines, type LatLng } from "@/components/map/geometry";
 import type { Graph } from "@/lib/dijkstra";
 import type { Step } from "@/lib/trace";
 
+import { fmtMin, type TruckState } from "./journey";
 import { fmtD, type Algo } from "./scenario";
+
+export type JourneyOverlay = {
+  plan: { nodes: string[]; edgeIds: string[] } | null;
+  oldPlan: { nodes: string[]; edgeIds: string[] } | null;
+  trucks: TruckState[];
+  incident: { edgeId: string; label: string } | null;
+};
 
 export type AlgoMapProps = {
   graph: Graph;
@@ -26,11 +34,41 @@ export type AlgoMapProps = {
   pathArcs: string[] | null;
   freight: { from: string; to: string } | null;
   cycle: string[] | null;
+  unit?: "fcfa" | "min";
+  showValues?: boolean;
+  journey?: JourneyOverlay | null;
 };
 
 const hubLatLng = (id: string): LatLng => {
   const h = HUBS.find((x) => x.id === id)!;
   return [h.lat, h.lng];
+};
+
+/**
+ * Graph view layout, as one would draw the network on the board: same general geography, but the
+ * crowded west (Dakar, Rufisque, Diamniadio, Thiès, Mbour) is spread out so every weight is readable.
+ */
+const BOARD: Record<string, LatLng> = {
+  stl: [16.35, -16.35],
+  lou: [15.75, -16.0],
+  dkr: [14.7, -17.55],
+  rfq: [14.2, -17.25],
+  dia: [14.85, -16.95],
+  thi: [15.1, -16.2],
+  mbo: [14.0, -16.75],
+  fat: [13.8, -15.85],
+  dio: [14.75, -15.4],
+  tou: [15.3, -14.7],
+  kao: [13.55, -14.95],
+  tam: [13.55, -13.3],
+  zig: [12.95, -15.3],
+};
+
+/** Position of a hub at morph time t: real place at 0, board layout at 1. */
+const hubAt = (id: string, t: number): LatLng => {
+  const a = hubLatLng(id);
+  const b = BOARD[id] ?? a;
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 };
 
 /** Bends a road polyline towards the straight segment between its two cities (t = 0 road, t = 1 straight). */
@@ -48,21 +86,6 @@ function morph(points: LatLng[], a: LatLng, b: LatLng, t: number): LatLng[] {
     const s: LatLng = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
     return [p[0] + (s[0] - p[0]) * t, p[1] + (s[1] - p[1]) * t];
   });
-}
-
-/** Road of an edge, oriented a → b, already morphed. */
-function useEdgeLines(t: number) {
-  return useMemo(() => {
-    const lines: Record<string, LatLng[]> = {};
-    for (const e of EDGES) lines[e.id] = morph(edgeLine(e.id), hubLatLng(e.a), hubLatLng(e.b), t);
-    return lines;
-  }, [t]);
-}
-
-function oriented(lines: Record<string, LatLng[]>, edgeId: string, from: string): LatLng[] {
-  const e = EDGES.find((x) => x.id === edgeId)!;
-  const pts = lines[edgeId] ?? [];
-  return e.a === from ? pts : [...pts].reverse();
 }
 
 /** The "travelling relaxation": the arc is drawn from its tail to its head over the step's duration. */
@@ -89,21 +112,85 @@ function Pulse({ line, kind, ms }: { line: LatLng[]; kind: string; ms: number })
 function FitNetwork() {
   const map = useMap();
   useEffect(() => {
-    map.fitBounds(L.latLngBounds(HUBS.map((h) => [h.lat, h.lng] as LatLng)), { padding: [60, 60] });
+    // Frame both the real places and the board layout, so the morph never leaves the screen.
+    map.fitBounds(
+      L.latLngBounds([...HUBS.map((h) => [h.lat, h.lng] as LatLng), ...Object.values(BOARD)]),
+      {
+        padding: [50, 50],
+      },
+    );
   }, [map]);
   return null;
 }
 
 const LOCK = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+const TRUCK_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>`;
+const ALERT_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`;
 
-function nodeIcon(html: string) {
-  return L.divIcon({ className: "", html, iconSize: [0, 0], iconAnchor: [0, 0] });
-}
+const divIcon = (html: string) =>
+  L.divIcon({ className: "", html, iconSize: [0, 0], iconAnchor: [0, 0] });
 
-export default function AlgoMap(props: AlgoMapProps) {
-  const { graph, step, stepKey, pulseMs, algo, origin, target, graphT, pathArcs, freight, cycle } =
-    props;
-  const lines = useEdgeLines(graphT);
+/** Where each city's label sits around its dot, so the western cluster stays readable on a projector. */
+const LABEL_SIDE: Record<string, "left" | "right" | "top" | "bottom"> = {
+  dkr: "left",
+  rfq: "bottom",
+  dia: "top",
+  thi: "right",
+  mbo: "bottom",
+  fat: "bottom",
+  dio: "right",
+  kao: "right",
+  tou: "right",
+  lou: "right",
+  stl: "right",
+  tam: "left",
+  zig: "right",
+};
+
+const SHORT: Record<string, string> = {
+  dkr: "Dkr",
+  rfq: "Rufisque",
+  dia: "Diam",
+  thi: "Thiès",
+  mbo: "Mbour",
+  fat: "Fatick",
+  dio: "Diourbel",
+  kao: "Kaolack",
+  tou: "Touba",
+  lou: "Louga",
+  stl: "St-Louis",
+  tam: "Tamba",
+  zig: "Zig",
+};
+const cityShort = (id: string) => SHORT[id] ?? id;
+
+function Layers(props: AlgoMapProps) {
+  const {
+    graph,
+    step,
+    stepKey,
+    pulseMs,
+    algo,
+    origin,
+    target,
+    graphT,
+    pathArcs,
+    freight,
+    cycle,
+    journey,
+  } = props;
+  const fmt = props.unit === "min" ? fmtMin : fmtD;
+  const showValues = props.showValues ?? true;
+
+  const bend = useCallback(
+    (edgeId: string, pts: LatLng[]) => {
+      const e = EDGES.find((x) => x.id === edgeId)!;
+      return morph(pts, BOARD[e.a] ?? hubLatLng(e.a), BOARD[e.b] ?? hubLatLng(e.b), graphT);
+    },
+    [graphT],
+  );
+  // Parallel roads drawn apart, more so in the graph view where they would be two identical straight lines.
+  const { line, path } = useRoadLines(bend, 1 + graphT * 1.4);
   const settled = new Set(step.settled);
 
   // Arcs of the current shortest-path tree (the π pointers).
@@ -117,8 +204,10 @@ export default function AlgoMap(props: AlgoMapProps) {
   if (cycle) {
     cycle.forEach((u, i) => {
       const v = cycle[(i + 1) % cycle.length]!;
-      const e = EDGES.find((x) => (x.a === u && x.b === v) || (x.a === v && x.b === u));
-      if (e) cycleEdges.add(e.id);
+      const arc =
+        graph.arcs.find((a) => a.from === u && a.to === v && a.weight < 0) ??
+        graph.arcs.find((a) => a.from === u && a.to === v);
+      if (arc) cycleEdges.add(arc.edgeId);
     });
   }
   const freightEdge = freight
@@ -143,13 +232,184 @@ export default function AlgoMap(props: AlgoMapProps) {
             : "idle"
           : null;
   const pulseLine = useMemo(
-    () => (arc && pulseKind ? oriented(lines, arc.edgeId, arc.from) : []),
-    [arc, pulseKind, lines],
+    () => (arc && pulseKind ? path([arc.from, arc.to], [arc.edgeId]) : []),
+    [arc, pulseKind, path],
   );
 
   const weightOf = (from: string, to: string, edgeId: string) =>
     graph.arcs.find((a) => a.edgeId === edgeId && a.from === from && a.to === to)?.weight;
+  const hideTree = Boolean(journey && !showValues);
 
+  return (
+    <>
+      {EDGES.map((e) => {
+        const cls = [
+          "al-edge",
+          !hideTree && treeEdges.has(e.id) ? "al-edge--tree" : "",
+          pathEdges.has(e.id) ? "al-edge--path" : "",
+          e.id === freightEdge ? "al-edge--freight" : "",
+          cycleEdges.has(e.id) ? "al-edge--cycle" : "",
+          e.toll > 0 ? "al-edge--toll" : "",
+        ].join(" ");
+        return (
+          <Polyline
+            key={`${e.id}-${cls}`}
+            positions={line(e.id)}
+            pathOptions={{ className: cls, interactive: false }}
+          />
+        );
+      })}
+
+      {journey?.oldPlan && (
+        <Polyline
+          key={`old-${journey.oldPlan.edgeIds.join()}`}
+          positions={path(journey.oldPlan.nodes, journey.oldPlan.edgeIds)}
+          pathOptions={{ className: "al-plan al-plan--old", interactive: false }}
+        />
+      )}
+      {journey?.plan && (
+        <Polyline
+          key={`plan-${journey.plan.edgeIds.join()}`}
+          positions={path(journey.plan.nodes, journey.plan.edgeIds)}
+          pathOptions={{ className: "al-plan", interactive: false }}
+        />
+      )}
+      {journey?.trucks
+        .filter((t) => !t.ghost)
+        .map((t) => {
+          const done = [
+            ...path(t.nodes.slice(0, t.leg + 1), t.edgeIds.slice(0, t.leg)),
+            ...sliceLine(path([t.nodes[t.leg]!, t.nodes[t.leg + 1]!], [t.edgeIds[t.leg]!]), t.t),
+          ];
+          return done.length > 1 ? (
+            <Polyline
+              key={`done-${t.id}`}
+              positions={done}
+              pathOptions={{ className: "al-plan al-plan--done", interactive: false }}
+            />
+          ) : null;
+        })}
+
+      {pulseKind && pulseLine.length > 1 && (
+        <Pulse key={stepKey} line={pulseLine} kind={pulseKind} ms={pulseMs} />
+      )}
+
+      {/* Weights on the edges, as on the board (graph view), and the freight arc at all times. */}
+      {EDGES.map((e) => {
+        const isFreight = e.id === freightEdge;
+        if (graphT < 0.5 && !isFreight) return null;
+        const pts = line(e.id);
+        // The freight label sits near the Fatick end, to the right of the road, clear of Mbour and Diourbel.
+        const mid = pts[Math.floor(pts.length * (isFreight ? 0.3 : 0.5))];
+        if (!mid) return null;
+        const ab = weightOf(e.a, e.b, e.id);
+        const ba = weightOf(e.b, e.a, e.id);
+        let html: string;
+        if (ab === undefined && ba === undefined) return null;
+        if (ab === ba)
+          html = `<span class="al-w${e.toll > 0 ? " al-w--toll" : ""}">${fmt(ab)}</span>`;
+        else {
+          const neg = (w?: number) => (w !== undefined && w < 0 ? " al-w--neg" : "");
+          const [x, y, wxy, wyx] =
+            freight && e.a === freight.from ? [e.a, e.b, ab, ba] : [e.b, e.a, ba, ab];
+          html = `<span class="al-w al-w--pair"><span class="${neg(wxy)}">${cityShort(x)}→${cityShort(y)} ${fmt(wxy)}</span><span class="${neg(wyx)}">${cityShort(y)}→${cityShort(x)} ${fmt(wyx)}</span></span>`;
+        }
+        return (
+          <Marker
+            key={`w-${e.id}`}
+            position={mid}
+            icon={divIcon(
+              `<div class="al-wrap${isFreight ? " al-wrap--freight" : ""}">${html}</div>`,
+            )}
+            interactive={false}
+            zIndexOffset={200}
+          />
+        );
+      })}
+
+      {journey?.incident &&
+        (() => {
+          const pts = line(journey.incident.edgeId);
+          const mid = pts[Math.floor(pts.length / 2)];
+          return mid ? (
+            <Marker
+              position={mid}
+              interactive={false}
+              zIndexOffset={1500}
+              icon={divIcon(
+                `<div class="al-incident"><span class="al-incident__icon">${ALERT_SVG}</span><span class="al-incident__label">${journey.incident.label}</span></div>`,
+              )}
+            />
+          ) : null;
+        })()}
+
+      {HUBS.map((h) => {
+        const d = step.dist[h.id];
+        const finite = d !== undefined && Number.isFinite(d);
+        const isSettled = settled.has(h.id);
+        const isCurrent =
+          step.node === h.id &&
+          ["extract", "relax", "blocked-settled", "stale", "init"].includes(step.kind);
+        const state = !showValues
+          ? "plain"
+          : algo === "dijkstra"
+            ? isSettled
+              ? "settled"
+              : finite
+                ? "frontier"
+                : "unseen"
+            : finite
+              ? "reached"
+              : "unseen";
+        const inCycle = cycle?.includes(h.id);
+        const ghost =
+          step.kind === "blocked-settled" && improving && step.node === h.id
+            ? `<span class="al-ghost">${fmt(step.after)} ?</span>`
+            : "";
+        const struck =
+          step.kind === "relax" && step.node === h.id
+            ? `<s class="al-old">${fmt(step.before)}</s>`
+            : "";
+        const role =
+          h.id === origin ? " al-node--source" : h.id === target ? " al-node--target" : "";
+        const value = showValues ? `<span class="al-d">${struck}${fmt(d)}</span>${ghost}` : "";
+        const html = `<div class="al-node al-node--side-${LABEL_SIDE[h.id] ?? "right"} al-node--${state}${isCurrent && showValues ? " al-node--current" : ""}${inCycle ? " al-node--cycle" : ""}${role}">
+          <span class="al-dot">${showValues && isSettled ? LOCK : ""}</span>
+          <span class="al-label"><span class="al-name">${h.city}</span>${value}</span>
+        </div>`;
+        return (
+          <Marker
+            key={h.id}
+            position={hubAt(h.id, graphT)}
+            icon={divIcon(html)}
+            interactive={false}
+            zIndexOffset={isCurrent ? 1000 : 500}
+          />
+        );
+      })}
+
+      {journey?.trucks.map((t) => {
+        const leg = path([t.nodes[t.leg]!, t.nodes[t.leg + 1]!], [t.edgeIds[t.leg]!]);
+        const here = sliceLine(leg, t.t);
+        const pos = here[here.length - 1] ?? hubAt(t.nodes[0]!, graphT);
+        return (
+          <Marker
+            key={t.id}
+            position={pos}
+            interactive={false}
+            zIndexOffset={t.ghost ? 1700 : 1800}
+            icon={divIcon(
+              `<div class="al-truck${t.ghost ? " al-truck--ghost" : ""}"><span class="al-truck__icon">${TRUCK_SVG}</span><span class="al-truck__label">${t.label}</span></div>`,
+            )}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+export default function AlgoMap(props: AlgoMapProps) {
+  const { graphT } = props;
   return (
     <MapContainer
       center={[14.5, -15.8]}
@@ -176,134 +436,7 @@ export default function AlgoMap(props: AlgoMapProps) {
           opacity={0.55 * (1 - graphT)}
         />
       )}
-
-      {EDGES.map((e) => {
-        const cls = [
-          "al-edge",
-          treeEdges.has(e.id) ? "al-edge--tree" : "",
-          pathEdges.has(e.id) ? "al-edge--path" : "",
-          e.id === freightEdge ? "al-edge--freight" : "",
-          cycleEdges.has(e.id) ? "al-edge--cycle" : "",
-        ].join(" ");
-        return (
-          <Polyline
-            key={`${e.id}-${cls}`}
-            positions={lines[e.id] ?? []}
-            pathOptions={{ className: cls, interactive: false }}
-          />
-        );
-      })}
-
-      {pulseKind && pulseLine.length > 1 && (
-        <Pulse key={stepKey} line={pulseLine} kind={pulseKind} ms={pulseMs} />
-      )}
-
-      {/* Weights on the edges, as on the board (graph view), and the freight arc at all times. */}
-      {EDGES.map((e) => {
-        const isFreight = e.id === freightEdge;
-        if (graphT < 0.5 && !isFreight) return null;
-        const pts = lines[e.id] ?? [];
-        // The freight label sits near the Fatick end, to the right of the road, clear of Mbour and Diourbel.
-        const mid = pts[Math.floor(pts.length * (isFreight ? 0.3 : 0.5))];
-        if (!mid) return null;
-        const ab = weightOf(e.a, e.b, e.id);
-        const ba = weightOf(e.b, e.a, e.id);
-        let html: string;
-        if (ab === undefined && ba === undefined) return null;
-        if (ab === ba) html = `<span class="al-w">${fmtD(ab)}</span>`;
-        else {
-          const neg = (w?: number) => (w !== undefined && w < 0 ? " al-w--neg" : "");
-          const [x, y, wxy, wyx] =
-            freight && e.a === freight.from ? [e.a, e.b, ab, ba] : [e.b, e.a, ba, ab];
-          html = `<span class="al-w al-w--pair"><span class="${neg(wxy)}">${cityShort(x)}→${cityShort(y)} ${fmtD(wxy)}</span><span class="${neg(wyx)}">${cityShort(y)}→${cityShort(x)} ${fmtD(wyx)}</span></span>`;
-        }
-        return (
-          <Marker
-            key={`w-${e.id}`}
-            position={mid}
-            icon={nodeIcon(
-              `<div class="al-wrap${isFreight ? " al-wrap--freight" : ""}">${html}</div>`,
-            )}
-            interactive={false}
-            zIndexOffset={200}
-          />
-        );
-      })}
-
-      {HUBS.map((h) => {
-        const d = step.dist[h.id];
-        const finite = d !== undefined && Number.isFinite(d);
-        const isSettled = settled.has(h.id);
-        const isCurrent =
-          step.node === h.id &&
-          ["extract", "relax", "blocked-settled", "stale", "init"].includes(step.kind);
-        const state =
-          algo === "dijkstra"
-            ? isSettled
-              ? "settled"
-              : finite
-                ? "frontier"
-                : "unseen"
-            : finite
-              ? "reached"
-              : "unseen";
-        const inCycle = cycle?.includes(h.id);
-        const ghost =
-          step.kind === "blocked-settled" && improving && step.node === h.id
-            ? `<span class="al-ghost">${fmtD(step.after)} ?</span>`
-            : "";
-        const struck =
-          step.kind === "relax" && step.node === h.id
-            ? `<s class="al-old">${fmtD(step.before)}</s>`
-            : "";
-        const role =
-          h.id === origin ? " al-node--source" : h.id === target ? " al-node--target" : "";
-        const html = `<div class="al-node al-node--side-${LABEL_SIDE[h.id] ?? "right"} al-node--${state}${isCurrent ? " al-node--current" : ""}${inCycle ? " al-node--cycle" : ""}${role}">
-          <span class="al-dot">${isSettled ? LOCK : ""}</span>
-          <span class="al-label"><span class="al-name">${h.city}</span><span class="al-d">${struck}${fmtD(d)}</span>${ghost}</span>
-        </div>`;
-        return (
-          <Marker
-            key={h.id}
-            position={[h.lat, h.lng]}
-            icon={nodeIcon(html)}
-            interactive={false}
-            zIndexOffset={isCurrent ? 1000 : 500}
-          />
-        );
-      })}
+      <Layers {...props} />
     </MapContainer>
   );
 }
-
-/** Where each city's label sits around its dot, so the western cluster stays readable on a projector. */
-const LABEL_SIDE: Record<string, "left" | "right" | "top" | "bottom"> = {
-  dkr: "left",
-  dia: "top",
-  thi: "right",
-  mbo: "left",
-  fat: "bottom",
-  dio: "right",
-  kao: "right",
-  tou: "right",
-  lou: "right",
-  stl: "right",
-  tam: "left",
-  zig: "right",
-};
-
-const SHORT: Record<string, string> = {
-  dkr: "Dkr",
-  dia: "Diam",
-  thi: "Thiès",
-  mbo: "Mbour",
-  fat: "Fatick",
-  dio: "Diourbel",
-  kao: "Kaolack",
-  tou: "Touba",
-  lou: "Louga",
-  stl: "St-Louis",
-  tam: "Tamba",
-  zig: "Zig",
-};
-const cityShort = (id: string) => SHORT[id] ?? id;

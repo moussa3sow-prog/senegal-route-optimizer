@@ -3,7 +3,7 @@ import type { Graph } from "@/lib/dijkstra";
 import { buildGraph, fmtInt } from "@/lib/routing";
 import { traceBellmanFord, traceDijkstra, tracePath, type Step, type Trace } from "@/lib/trace";
 
-export type Act = "aller" | "retour";
+export type Act = "aller" | "imprevu" | "retour";
 export type Algo = "dijkstra" | "bellman-ford";
 
 export const TRUCK = VEHICLES.find((v) => v.id === "CAM-01")!;
@@ -18,6 +18,14 @@ export const ACTS: Record<
     origin: ORDER.originId,
     destination: ORDER.destinationId,
     story: `${ORDER.weightT.toString().replace(".", ",")} t de riz du port de Dakar vers Kaolack. Tous les poids sont positifs : Dijkstra s'applique.`,
+  },
+  imprevu: {
+    label: "Acte 2 · L'imprévu",
+    short: "Imprévu",
+    origin: ORDER.originId,
+    destination: ORDER.destinationId,
+    story:
+      "Le camion roule vers Kaolack sur le plan le plus rapide (critère durée). En route, un accident bloque l'autoroute : Dijkstra est relancé au prochain échangeur, et un camion fantôme garde l'ancien plan pour comparer.",
   },
   retour: {
     label: "Acte 3 · Le retour",
@@ -73,11 +81,18 @@ export function thresholds(max = 80000): { wrong: number; cycle: number } {
   return { wrong: first(2), cycle: first(3) };
 }
 
-export const fmtD = (n: number | undefined) =>
+export const fmtValue = (n: number | undefined) =>
   n === undefined || !Number.isFinite(n) ? "∞" : fmtInt(n).replace("-", "−");
 
+export const fmtD = fmtValue;
+
 /** One plain sentence per step, using the vocabulary of the lecture. */
-export function narrate(step: Step, trace: Trace, target: string): string {
+export function narrate(
+  step: Step,
+  trace: Trace,
+  target: string,
+  fmtD: (n: number | undefined) => string = fmtValue,
+): string {
   const c = (id?: string) => (id ? city(id) : "");
   const arc = step.arc;
   switch (step.kind) {
@@ -98,7 +113,9 @@ export function narrate(step: Step, trace: Trace, target: string): string {
         ? `Erreur de Dijkstra : par ${c(arc?.from)}, ${c(arc?.to)} coûterait ${fmtD(step.after)}, mieux que ${fmtD(step.before)}. Mais ${c(arc?.to)} est déjà sous cadenas : la valeur est ignorée. L'invariant suppose des poids positifs.`
         : `${c(arc?.to)} est déjà définitif (cadenas) : on ignore l'arc ${c(arc?.from)} → ${c(arc?.to)}, qui ne pourrait de toute façon pas l'améliorer.`;
     case "finish":
-      return `File vide : terminé. d[${c(target)}] = ${fmtD(trace.dist[target])}. On remonte les π pour lire le chemin.`;
+      return step.heap.length > 0
+        ? `Arrêt anticipé : ${c(target)} vient d'être extrait, sa valeur ${fmtD(trace.dist[target])} est définitive. Inutile d'explorer le reste du graphe ; on remonte les π pour lire le chemin.`
+        : `File vide : terminé. d[${c(target)}] = ${fmtD(trace.dist[target])}. On remonte les π pour lire le chemin.`;
     case "pass-start":
       return `Passe ${step.pass} : on balaie tous les arcs dans un ordre fixe.`;
     case "pass-end":

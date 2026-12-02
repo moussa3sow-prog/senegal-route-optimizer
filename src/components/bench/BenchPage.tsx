@@ -12,7 +12,10 @@ const SERIES = [
 ] as const;
 type Key = (typeof SERIES)[number]["key"];
 
-const fmt = (n: number) => Math.round(n).toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, " ");
+const fmt = (n: number) =>
+  Math.round(n)
+    .toLocaleString("fr-FR")
+    .replace(/[\u202f\u00a0]/g, " ");
 const short = (n: number) =>
   n >= 1e6
     ? `${(n / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} M`

@@ -296,4 +296,29 @@
 .al-w--pair { display: flex; flex-direction: column; gap: 1px; padding: 2px 5px; }
 .al-w--neg { color: var(--destructive); font-weight: 800; }
 @media (prefers-reduced-motion: reduce) { .al-pulse, .al-ghost, .al-edge--cycle, .al-node--cycle .al-dot { animation: none; stroke-dashoffset: 0; } }
+/* Motorways: a darker, wider line so the jury tells them from national roads at a glance. */
+.al-edge--toll { stroke-opacity: 0.55; stroke-width: 4.5; }
+.al-w--toll { border-color: var(--navy); }
+.al-node--plain .al-dot { background: var(--navy); width: 16px; height: 16px; border-width: 2px; }
+.al-node--plain { transform: translate(-8px, -8px); }
+.al-node--plain.al-node--side-left { transform: translate(calc(-100% + 8px), -8px); }
+.al-node--plain.al-node--side-top { transform: translate(-50%, calc(-100% + 8px)); }
+.al-node--plain.al-node--side-bottom { transform: translate(-50%, -8px); }
+
+/* Act 2: plans, trucks, incident. */
+.al-plan { fill: none; stroke: var(--primary); stroke-width: 7; stroke-opacity: 0.9; stroke-linecap: round; stroke-linejoin: round; }
+.al-plan--old { stroke: var(--muted-foreground); stroke-width: 5; stroke-opacity: 0.6; stroke-dasharray: 2 10; }
+.al-plan--done { stroke: var(--navy); stroke-width: 7; stroke-opacity: 0.85; }
+.al-truck { position: absolute; transform: translate(-16px, -16px); display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.al-truck__icon { width: 32px; height: 32px; border-radius: 999px; display: grid; place-items: center; background: var(--primary); color: var(--primary-foreground); border: 3px solid var(--card); box-shadow: 0 2px 8px oklch(0.2 0.05 262 / 40%); }
+.al-truck__label { font-size: 12px; font-weight: 700; background: var(--card); border: 1px solid var(--border); border-radius: 7px; padding: 2px 7px; white-space: nowrap; box-shadow: 0 1px 3px oklch(0.2 0.05 262 / 15%); }
+.al-truck--ghost .al-truck__icon { background: var(--muted-foreground); opacity: 0.75; border-style: dashed; }
+.al-truck--ghost { flex-direction: row-reverse; transform: translate(calc(-100% + 16px), -16px); }
+.al-truck--ghost .al-truck__label { color: var(--muted-foreground); font-weight: 600; }
+.al-incident { position: absolute; transform: translate(-14px, -14px); display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.al-incident__icon { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--destructive); color: var(--destructive-foreground, white); box-shadow: 0 0 0 0 color-mix(in oklab, var(--destructive) 60%, transparent); animation: al-alarm 1.4s ease-out infinite; }
+.al-incident__label { font-size: 12px; font-weight: 700; color: var(--destructive); background: var(--card); border: 2px solid var(--destructive); border-radius: 7px; padding: 2px 7px; white-space: nowrap; }
+@keyframes al-alarm { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--destructive) 55%, transparent); } 100% { box-shadow: 0 0 0 16px transparent; } }
+@media (prefers-reduced-motion: reduce) { .al-incident__icon { animation: none; } }
+
 .al-node--side-bottom .al-ghost { left: 0; top: 100%; margin-left: 0; margin-top: 4px; }

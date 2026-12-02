@@ -18,6 +18,8 @@ import { FREIGHT_OFFER } from "@/data/network";
 import { fmtFcfa } from "@/lib/routing";
 import type { Step } from "@/lib/trace";
 
+import { clock as clockLabel, useJourney } from "./journey";
+import { JourneyPanel, journeySentence } from "./JourneyPanels";
 import { Counters, DistTable, HeapTree, PassCurve } from "./Panels";
 import {
   ACTS,
@@ -36,6 +38,15 @@ import { usePlayer } from "./usePlayer";
 const AlgoMap = lazy(() => import("./AlgoMap"));
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
+
+const NEUTRAL_STEP: Step = {
+  kind: "finish",
+  dist: {},
+  prev: {},
+  settled: [],
+  heap: [],
+  counters: { extractions: 0, examined: 0, improved: 0, stale: 0, comparisons: 0, passes: 0 },
+};
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
@@ -99,6 +110,8 @@ export function AlgoPage() {
   const dur = useCallback((s: Step) => durationOf(s, algo), [algo]);
   const player = usePlayer(steps, dur, isMilestone, `${act}|${algo}|${rev}`);
   const { step, index } = player;
+  const journey = useJourney(act === "imprevu");
+  const isJourney = act === "imprevu";
 
   // Morph between the real map and the board graph.
   useEffect(() => {
@@ -143,9 +156,24 @@ export function AlgoPage() {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA"))
         return;
+      if (isJourney) {
+        if (e.key === " ") {
+          e.preventDefault();
+          if (journey.playing) journey.setPlaying(false);
+          else journey.start();
+          return;
+        }
+        if (e.key === "Home") return journey.reset();
+        if (e.key.toLowerCase() === "a") return journey.skipToIncident();
+      }
       if (e.key === " ") {
         e.preventDefault();
         player.toggle();
+      } else if (
+        isJourney &&
+        (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "End")
+      ) {
+        return;
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
         player.next(e.shiftKey);
@@ -158,6 +186,7 @@ export function AlgoPage() {
       else if (e.key.toLowerCase() === "d") setAlgo("dijkstra");
       else if (e.key.toLowerCase() === "b") setAlgo("bellman-ford");
       else if (e.key === "1") setAct("aller");
+      else if (e.key === "2") setAct("imprevu");
       else if (e.key === "3") setAct("retour");
       else if (e.key.toLowerCase() === "e" && act === "retour" && errorIndex >= 0) showError();
     };
@@ -198,10 +227,28 @@ export function AlgoPage() {
     (a) => a.from === FREIGHT_OFFER.from && a.to === FREIGHT_OFFER.to,
   );
 
+  const jsc = journey.sc;
+  const after = journey.phase === "racing" || journey.phase === "done";
+  const fromIdx = jsc.plan0.nodes.indexOf(jsc.decision.node);
+  const journeyOverlay = {
+    plan: journey.phase === "recompute" ? null : after ? jsc.plan1 : jsc.plan0,
+    oldPlan:
+      after || journey.phase === "recompute"
+        ? { nodes: jsc.plan0.nodes.slice(fromIdx), edgeIds: jsc.plan0.edgeIds.slice(fromIdx) }
+        : null,
+    trucks: journey.phase === "recompute" ? journey.trucks.slice(0, 1) : journey.trucks,
+    incident: journey.incidentVisible
+      ? {
+          edgeId: jsc.incident.edgeId,
+          label: `Accident · bloqué jusqu'à ${clockLabel(jsc.incident.until)}`,
+        }
+      : null,
+  };
+
   return (
     <AppShell
       title="Voir l'algorithme"
-      subtitle={`${ACTS[act].label} · ${city(origin)} → ${city(destination)} · critère coût, camion CAM-01`}
+      subtitle={`${ACTS[act].label} · ${city(origin)} → ${city(destination)} · critère ${isJourney ? "durée" : "coût"}, camion CAM-01`}
     >
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <section
@@ -214,179 +261,192 @@ export function AlgoPage() {
               value={act}
               onChange={setAct}
               options={[
-                { id: "aller", label: "Acte 1 · Aller", hint: "1" },
-                { id: "retour", label: "Acte 3 · Retour", hint: "3" },
+                { id: "aller", label: "Aller", hint: "1" },
+                { id: "imprevu", label: "Imprévu", hint: "2" },
+                { id: "retour", label: "Retour", hint: "3" },
               ]}
             />
             <p className="text-xs leading-relaxed text-muted-foreground">{ACTS[act].story}</p>
           </div>
 
-          <div className="space-y-2">
-            <SectionTitle>Algorithme</SectionTitle>
-            <Segmented<Algo>
-              label="Algorithme"
-              value={algo}
-              onChange={setAlgo}
-              options={[
-                { id: "dijkstra", label: "Dijkstra", hint: "D" },
-                { id: "bellman-ford", label: "Bellman-Ford", hint: "B" },
-              ]}
-            />
-          </div>
-
-          {act === "retour" && (
-            <div className="space-y-3 rounded-xl border border-border p-3">
-              <div className="flex items-baseline justify-between gap-2">
-                <SectionTitle>Recette du fret Diourbel → Fatick</SectionTitle>
-                <span className="font-mono text-sm font-semibold">{fmtFcfa(revenue)}</span>
-              </div>
-              <div className="relative pt-1">
-                <div className="flex h-2 overflow-hidden rounded-full" aria-hidden>
-                  <div className="bg-success/70" style={{ width: pct(limits.wrong) }} />
-                  <div className="bg-warning" style={{ width: pct(limits.cycle - limits.wrong) }} />
-                  <div className="flex-1 bg-destructive/80" />
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={max}
-                  step={100}
-                  value={revenue}
-                  onChange={(e) => setRevenue(Number(e.target.value))}
-                  aria-label="Recette du fret en FCFA"
-                  className="absolute inset-x-0 -top-0.5 h-3 w-full cursor-pointer appearance-none bg-transparent accent-foreground"
+          {isJourney ? (
+            <JourneyPanel journey={journey} />
+          ) : (
+            <>
+              <div className="space-y-2">
+                <SectionTitle>Algorithme</SectionTitle>
+                <Segmented<Algo>
+                  label="Algorithme"
+                  value={algo}
+                  onChange={setAlgo}
+                  options={[
+                    { id: "dijkstra", label: "Dijkstra", hint: "D" },
+                    { id: "bellman-ford", label: "Bellman-Ford", hint: "B" },
+                  ]}
                 />
               </div>
-              <div className="grid grid-cols-3 gap-1 text-[11px] leading-tight">
-                <button
-                  type="button"
-                  onClick={() => setRevenue(30000)}
-                  className={`rounded-md p-1.5 text-left ${zone === 1 ? "bg-success-soft font-semibold text-success" : "text-muted-foreground hover:bg-muted"}`}
-                >
-                  Zone 1 · jusqu'à {fmtD(limits.wrong - 1)}
-                  <br />
-                  accord
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRevenue(42000)}
-                  className={`rounded-md p-1.5 text-left ${zone === 2 ? "bg-warning-soft font-semibold text-warning-foreground" : "text-muted-foreground hover:bg-muted"}`}
-                >
-                  Zone 2 · de {fmtD(limits.wrong)}
-                  <br />
-                  Dijkstra se trompe
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRevenue(48000)}
-                  className={`rounded-md p-1.5 text-left ${zone === 3 ? "bg-destructive/10 font-semibold text-destructive" : "text-muted-foreground hover:bg-muted"}`}
-                >
-                  Zone 3 · dès {fmtD(limits.cycle)}
-                  <br />
-                  cycle négatif
-                </button>
-              </div>
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
-                Poids de l'arc Diourbel → Fatick : transport 23 868 − recette ={" "}
-                <span
-                  className={`font-mono font-semibold ${(freightArc?.weight ?? 0) < 0 ? "text-destructive" : "text-foreground"}`}
-                >
-                  {fmtD(freightArc?.weight)}
-                </span>
-                . Le sens Fatick → Diourbel reste à 23 868. Seuils calculés sur les données, pas
-                saisis à la main : au-delà de {fmtD(limits.wrong - 1)}, le détour par Diourbel
-                devient rentable ; au-delà de {fmtD(limits.cycle - 1)} = 2 × 23 868, un aller-retour
-                Diourbel ⇄ Fatick rapporte de l'argent.
-              </p>
-            </div>
-          )}
 
-          <div className="space-y-2 rounded-xl border border-border p-3">
-            <SectionTitle>Comparateur · même graphe, même départ</SectionTitle>
-            <dl className="space-y-2 text-xs">
-              {(
-                [
-                  ["Dijkstra", run.dPath, null],
-                  ["Bellman-Ford", run.bfPath, run.bellmanFord.negativeCycle],
-                ] as const
-              ).map(([name, path, neg]) => (
-                <div
-                  key={name}
-                  className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-baseline gap-2"
-                >
-                  <dt className="font-semibold">{name}</dt>
-                  <dd className="truncate text-muted-foreground">
-                    {neg
-                      ? `cycle ${neg.map(city).join(" ⇄ ")}`
-                      : path
-                        ? path.nodes.map(city).join(" › ")
-                        : "inaccessible"}
-                  </dd>
-                  <dd
-                    className={`font-mono font-semibold ${neg ? "text-destructive" : name === "Dijkstra" && zone === 2 ? "text-warning-foreground" : "text-success"}`}
-                  >
-                    {neg ? "−∞" : path ? fmtD(path.cost) : "∞"}
-                  </dd>
+              {act === "retour" && (
+                <div className="space-y-3 rounded-xl border border-border p-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <SectionTitle>Recette du fret Diourbel → Fatick</SectionTitle>
+                    <span className="font-mono text-sm font-semibold">{fmtFcfa(revenue)}</span>
+                  </div>
+                  <div className="relative pt-1">
+                    <div className="flex h-2 overflow-hidden rounded-full" aria-hidden>
+                      <div className="bg-success/70" style={{ width: pct(limits.wrong) }} />
+                      <div
+                        className="bg-warning"
+                        style={{ width: pct(limits.cycle - limits.wrong) }}
+                      />
+                      <div className="flex-1 bg-destructive/80" />
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={max}
+                      step={100}
+                      value={revenue}
+                      onChange={(e) => setRevenue(Number(e.target.value))}
+                      aria-label="Recette du fret en FCFA"
+                      className="absolute inset-x-0 -top-0.5 h-3 w-full cursor-pointer appearance-none bg-transparent accent-foreground"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 text-[11px] leading-tight">
+                    <button
+                      type="button"
+                      onClick={() => setRevenue(30000)}
+                      className={`rounded-md p-1.5 text-left ${zone === 1 ? "bg-success-soft font-semibold text-success" : "text-muted-foreground hover:bg-muted"}`}
+                    >
+                      Zone 1 · jusqu'à {fmtD(limits.wrong - 1)}
+                      <br />
+                      accord
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRevenue(42000)}
+                      className={`rounded-md p-1.5 text-left ${zone === 2 ? "bg-warning-soft font-semibold text-warning-foreground" : "text-muted-foreground hover:bg-muted"}`}
+                    >
+                      Zone 2 · de {fmtD(limits.wrong)}
+                      <br />
+                      Dijkstra se trompe
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRevenue(48000)}
+                      className={`rounded-md p-1.5 text-left ${zone === 3 ? "bg-destructive/10 font-semibold text-destructive" : "text-muted-foreground hover:bg-muted"}`}
+                    >
+                      Zone 3 · dès {fmtD(limits.cycle)}
+                      <br />
+                      cycle négatif
+                    </button>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    Poids de l'arc Diourbel → Fatick : transport 23 868 − recette ={" "}
+                    <span
+                      className={`font-mono font-semibold ${(freightArc?.weight ?? 0) < 0 ? "text-destructive" : "text-foreground"}`}
+                    >
+                      {fmtD(freightArc?.weight)}
+                    </span>
+                    . Le sens Fatick → Diourbel reste à 23 868. Seuils calculés sur les données, pas
+                    saisis à la main : au-delà de {fmtD(limits.wrong - 1)}, le détour par Diourbel
+                    devient rentable ; au-delà de {fmtD(limits.cycle - 1)} = 2 × 23 868, un
+                    aller-retour Diourbel ⇄ Fatick rapporte de l'argent.
+                  </p>
                 </div>
-              ))}
-            </dl>
-            <p className="text-[11px] text-muted-foreground">
-              Arcs examinés : Dijkstra {run.dijkstra.steps.at(-1)!.counters.examined}, Bellman-Ford{" "}
-              {run.bellmanFord.steps.at(-1)!.counters.examined}.
-            </p>
-            {zone === 2 && run.dPath && run.bfPath && (
-              <div className="rounded-lg bg-warning-soft p-2.5 text-xs text-warning-foreground">
-                <p className="flex items-center gap-1.5 font-semibold">
-                  <AlertTriangle className="size-3.5" /> Dijkstra rate{" "}
-                  {fmtFcfa(run.dPath.cost - run.bfPath.cost)} d'économie
+              )}
+
+              <div className="space-y-2 rounded-xl border border-border p-3">
+                <SectionTitle>Comparateur · même graphe, même départ</SectionTitle>
+                <dl className="space-y-2 text-xs">
+                  {(
+                    [
+                      ["Dijkstra", run.dPath, null],
+                      ["Bellman-Ford", run.bfPath, run.bellmanFord.negativeCycle],
+                    ] as const
+                  ).map(([name, path, neg]) => (
+                    <div
+                      key={name}
+                      className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-baseline gap-2"
+                    >
+                      <dt className="font-semibold">{name}</dt>
+                      <dd className="truncate text-muted-foreground">
+                        {neg
+                          ? `cycle ${neg.map(city).join(" ⇄ ")}`
+                          : path
+                            ? path.nodes.map(city).join(" › ")
+                            : "inaccessible"}
+                      </dd>
+                      <dd
+                        className={`font-mono font-semibold ${neg ? "text-destructive" : name === "Dijkstra" && zone === 2 ? "text-warning-foreground" : "text-success"}`}
+                      >
+                        {neg ? "−∞" : path ? fmtD(path.cost) : "∞"}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="text-[11px] text-muted-foreground">
+                  Arcs examinés : Dijkstra {run.dijkstra.steps.at(-1)!.counters.examined},
+                  Bellman-Ford {run.bellmanFord.steps.at(-1)!.counters.examined}.
                 </p>
-                <button
-                  type="button"
-                  onClick={showError}
-                  className="mt-1.5 rounded-md bg-card px-2 py-1 font-medium text-foreground shadow-xs hover:bg-muted"
-                >
-                  Voir l'instant où il se trompe (E)
-                </button>
+                {zone === 2 && run.dPath && run.bfPath && (
+                  <div className="rounded-lg bg-warning-soft p-2.5 text-xs text-warning-foreground">
+                    <p className="flex items-center gap-1.5 font-semibold">
+                      <AlertTriangle className="size-3.5" /> Dijkstra rate{" "}
+                      {fmtFcfa(run.dPath.cost - run.bfPath.cost)} d'économie
+                    </p>
+                    <button
+                      type="button"
+                      onClick={showError}
+                      className="mt-1.5 rounded-md bg-card px-2 py-1 font-medium text-foreground shadow-xs hover:bg-muted"
+                    >
+                      Voir l'instant où il se trompe (E)
+                    </button>
+                  </div>
+                )}
+                {zone === 3 && cycleGain !== null && (
+                  <p className="rounded-lg bg-destructive/10 p-2.5 text-xs text-destructive">
+                    Chaque tour Diourbel → Fatick → Diourbel rapporte {fmtFcfa(cycleGain)} : en
+                    tournant en rond on gagnerait à l'infini. Le modèle est faux (une cargaison ne
+                    se charge qu'une fois) et Bellman-Ford le détecte.
+                  </p>
+                )}
               </div>
-            )}
-            {zone === 3 && cycleGain !== null && (
-              <p className="rounded-lg bg-destructive/10 p-2.5 text-xs text-destructive">
-                Chaque tour Diourbel → Fatick → Diourbel rapporte {fmtFcfa(cycleGain)} : en tournant
-                en rond on gagnerait à l'infini. Le modèle est faux (une cargaison ne se charge
-                qu'une fois) et Bellman-Ford le détecte.
-              </p>
-            )}
-          </div>
 
-          {algo === "dijkstra" ? (
-            <div className="space-y-2">
-              <SectionTitle>File de priorité : tas binaire</SectionTitle>
-              <HeapTree step={step} popped={step.kind === "extract" ? (step.node ?? null) : null} />
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <SectionTitle>Passes de Bellman-Ford</SectionTitle>
-              <p className="text-xs">
-                Passe{" "}
-                <span className="font-mono font-semibold">
-                  {step.pass ?? step.counters.passes ?? 0}
-                </span>{" "}
-                sur au plus V − 1 = <span className="font-mono">{V - 1}</span>
-                {step.kind === "check" && " · passe de contrôle"}
-              </p>
-              <PassCurve steps={steps} index={index} target={destination} />
-            </div>
+              {algo === "dijkstra" ? (
+                <div className="space-y-2">
+                  <SectionTitle>File de priorité : tas binaire</SectionTitle>
+                  <HeapTree
+                    step={step}
+                    popped={step.kind === "extract" ? (step.node ?? null) : null}
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <SectionTitle>Passes de Bellman-Ford</SectionTitle>
+                  <p className="text-xs">
+                    Passe{" "}
+                    <span className="font-mono font-semibold">
+                      {step.pass ?? step.counters.passes ?? 0}
+                    </span>{" "}
+                    sur au plus V − 1 = <span className="font-mono">{V - 1}</span>
+                    {step.kind === "check" && " · passe de contrôle"}
+                  </p>
+                  <PassCurve steps={steps} index={index} target={destination} />
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <SectionTitle>Tableau d[u] / π[u]</SectionTitle>
+                <DistTable steps={steps} index={index} algo={algo} target={destination} />
+              </div>
+
+              <div className="space-y-2">
+                <SectionTitle>Complexité mesurée</SectionTitle>
+                <Counters step={step} algo={algo} V={V} E={E} />
+              </div>
+            </>
           )}
-
-          <div className="space-y-2">
-            <SectionTitle>Tableau d[u] / π[u]</SectionTitle>
-            <DistTable steps={steps} index={index} algo={algo} target={destination} />
-          </div>
-
-          <div className="space-y-2">
-            <SectionTitle>Complexité mesurée</SectionTitle>
-            <Counters step={step} algo={algo} V={V} E={E} />
-          </div>
         </section>
 
         <div className="relative isolate order-1 h-[52dvh] shrink-0 lg:order-2 lg:h-auto lg:flex-1">
@@ -405,59 +465,103 @@ export function AlgoPage() {
                   </div>
                 }
               >
-                <AlgoMap
-                  graph={run.graph}
-                  step={step}
-                  stepKey={`${act}|${algo}|${rev}|${index}`}
-                  pulseMs={durationOf(step, algo) / player.speed}
-                  algo={algo}
-                  origin={origin}
-                  target={destination}
-                  graphT={graphT}
-                  pathArcs={pathArcs}
-                  freight={
-                    act === "retour" ? { from: FREIGHT_OFFER.from, to: FREIGHT_OFFER.to } : null
-                  }
-                  cycle={cycle}
-                />
+                {isJourney ? (
+                  <AlgoMap
+                    graph={journey.phase === "recompute" ? journey.sc.graph1 : journey.sc.graph0}
+                    step={journey.recomputeStep ?? NEUTRAL_STEP}
+                    stepKey={`journey|${journey.stepIndex}`}
+                    pulseMs={420 / journey.speed}
+                    algo="dijkstra"
+                    origin={
+                      journey.phase === "recompute" ? journey.sc.decision.node : journey.sc.origin
+                    }
+                    target={journey.sc.destination}
+                    graphT={graphT}
+                    pathArcs={null}
+                    freight={null}
+                    cycle={null}
+                    unit="min"
+                    showValues={journey.phase === "recompute"}
+                    journey={journeyOverlay}
+                  />
+                ) : (
+                  <AlgoMap
+                    graph={run.graph}
+                    step={step}
+                    stepKey={`${act}|${algo}|${rev}|${index}`}
+                    pulseMs={durationOf(step, algo) / player.speed}
+                    algo={algo}
+                    origin={origin}
+                    target={destination}
+                    graphT={graphT}
+                    pathArcs={pathArcs}
+                    freight={
+                      act === "retour" ? { from: FREIGHT_OFFER.from, to: FREIGHT_OFFER.to } : null
+                    }
+                    cycle={cycle}
+                  />
+                )}
               </Suspense>
             </ClientOnly>
           </div>
 
           <div className="pointer-events-none absolute left-3 right-3 top-3 z-10 flex flex-wrap items-start justify-between gap-2">
-            <ul
-              className="pointer-events-auto flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-border bg-card/95 px-3 py-2 text-[11px] shadow-panel"
-              aria-label="Légende"
-            >
-              <li className="flex items-center gap-1.5">
-                <span className="size-2.5 rounded-full bg-border" /> non découvert (∞)
-              </li>
-              {algo === "dijkstra" ? (
-                <>
-                  <li className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-full bg-warning" /> dans le tas
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-full bg-success" /> définitif (cadenas)
-                  </li>
-                </>
-              ) : (
+            {isJourney ? (
+              <ul
+                className="pointer-events-auto flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-border bg-card/95 px-3 py-2 text-[11px] shadow-panel"
+                aria-label="Légende"
+              >
                 <li className="flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-full bg-primary" /> atteint, peut encore baisser
+                  <span className="h-1 w-4 rounded-full bg-primary" /> plan en cours
                 </li>
-              )}
-              <li className="flex items-center gap-1.5">
-                <span className="h-0.5 w-4 rounded-full bg-primary" /> relâchement
-              </li>
-              <li className="flex items-center gap-1.5">
-                <span className="h-0.5 w-4 rounded-full bg-success" /> arbre des π
-              </li>
-              {act === "retour" && (
                 <li className="flex items-center gap-1.5">
-                  <span className="h-0.5 w-4 rounded-full bg-destructive" /> arc du fret
+                  <span className="h-1 w-4 rounded-full bg-navy" /> trajet effectué
                 </li>
-              )}
-            </ul>
+                <li className="flex items-center gap-1.5">
+                  <span className="h-0 w-4 border-t-2 border-dotted border-muted-foreground" /> plan
+                  abandonné
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <span className="h-0.5 w-4 rounded-full bg-navy/60" /> autoroute à péage (trait
+                  foncé)
+                </li>
+              </ul>
+            ) : (
+              <ul
+                className="pointer-events-auto flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-border bg-card/95 px-3 py-2 text-[11px] shadow-panel"
+                aria-label="Légende"
+              >
+                <li className="flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-full bg-border" /> non découvert (∞)
+                </li>
+                {algo === "dijkstra" ? (
+                  <>
+                    <li className="flex items-center gap-1.5">
+                      <span className="size-2.5 rounded-full bg-warning" /> dans le tas
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                      <span className="size-2.5 rounded-full bg-success" /> définitif (cadenas)
+                    </li>
+                  </>
+                ) : (
+                  <li className="flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-full bg-primary" /> atteint, peut encore
+                    baisser
+                  </li>
+                )}
+                <li className="flex items-center gap-1.5">
+                  <span className="h-0.5 w-4 rounded-full bg-primary" /> relâchement
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <span className="h-0.5 w-4 rounded-full bg-success" /> arbre des π
+                </li>
+                {act === "retour" && (
+                  <li className="flex items-center gap-1.5">
+                    <span className="h-0.5 w-4 rounded-full bg-destructive" /> arc du fret
+                  </li>
+                )}
+              </ul>
+            )}
             <button
               type="button"
               onClick={() => setGraphView((v) => !v)}
@@ -472,95 +576,134 @@ export function AlgoPage() {
           <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-col items-center gap-2">
             <p
               aria-live="polite"
-              className={`pointer-events-auto max-w-3xl rounded-xl border px-4 py-3 text-center text-[15px] font-medium leading-snug shadow-panel ${step.kind === "blocked-settled" && step.after! < step.before! ? "border-warning bg-warning-soft text-warning-foreground" : step.kind === "cycle" ? "border-destructive bg-card text-destructive" : "border-border bg-card/95"}`}
+              className={`pointer-events-auto max-w-3xl rounded-xl border px-4 py-3 text-center text-[15px] font-medium leading-snug shadow-panel ${isJourney ? (journey.phase === "alert" ? "border-destructive bg-card text-destructive" : journey.phase === "done" ? "border-success bg-success-soft text-success" : "border-border bg-card/95") : step.kind === "blocked-settled" && step.after! < step.before! ? "border-warning bg-warning-soft text-warning-foreground" : step.kind === "cycle" ? "border-destructive bg-card text-destructive" : "border-border bg-card/95"}`}
             >
-              {sentence}
+              {isJourney ? journeySentence(journey) : sentence}
             </p>
-            <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-border bg-card/95 p-1.5 shadow-panel">
-              <button
-                type="button"
-                onClick={() => player.go(0)}
-                className="rounded-lg p-2 hover:bg-muted"
-                aria-label="Début (Origine)"
-                title="Début · Origine"
-              >
-                <ChevronFirst className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => player.prev(true)}
-                className="rounded-lg p-2 hover:bg-muted"
-                aria-label="Étape clé précédente"
-                title="Étape clé précédente · Maj + ←"
-              >
-                <SkipBack className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => player.prev()}
-                className="rounded-lg p-2 hover:bg-muted"
-                aria-label="Pas précédent"
-                title="Pas précédent · ←"
-              >
-                <StepBack className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={player.toggle}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-                aria-label={player.playing ? "Pause" : "Lecture"}
-                title="Lecture / pause · Espace"
-              >
-                {player.playing ? <Pause className="size-4" /> : <Play className="size-4" />}
-                {player.playing ? "Pause" : index === 0 ? "Lancer" : "Lecture"}
-              </button>
-              <button
-                type="button"
-                onClick={() => player.next()}
-                className="rounded-lg p-2 hover:bg-muted"
-                aria-label="Pas suivant"
-                title="Pas suivant · →"
-              >
-                <StepForward className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => player.next(true)}
-                className="rounded-lg p-2 hover:bg-muted"
-                aria-label="Étape clé suivante"
-                title="Étape clé suivante · Maj + →"
-              >
-                <SkipForward className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => player.go(player.last)}
-                className="rounded-lg p-2 hover:bg-muted"
-                aria-label="Fin"
-                title="Fin · Fin"
-              >
-                <ChevronLast className="size-4" />
-              </button>
-              <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
-              <div role="radiogroup" aria-label="Vitesse" className="hidden sm:flex">
-                {SPEEDS.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    role="radio"
-                    aria-checked={player.speed === s}
-                    onClick={() => player.setSpeed(s)}
-                    className={`rounded-md px-2 py-1 font-mono text-xs ${player.speed === s ? "bg-muted font-semibold" : "text-muted-foreground hover:text-foreground"}`}
-                  >
-                    ×{String(s).replace(".", ",")}
-                  </button>
-                ))}
+            {isJourney ? (
+              <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-border bg-card/95 p-1.5 shadow-panel">
+                <button
+                  type="button"
+                  onClick={() => (journey.playing ? journey.setPlaying(false) : journey.start())}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground"
+                  title="Espace"
+                >
+                  {journey.playing ? <Pause className="size-4" /> : <Play className="size-4" />}
+                  {journey.playing
+                    ? "Pause"
+                    : journey.phase === "ready"
+                      ? "Départ"
+                      : journey.phase === "done"
+                        ? "Rejouer"
+                        : "Reprendre"}
+                </button>
+                <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
+                <div
+                  role="radiogroup"
+                  aria-label="Vitesse de la simulation"
+                  className="hidden sm:flex"
+                >
+                  {SPEEDS.map((sp) => (
+                    <button
+                      key={sp}
+                      type="button"
+                      role="radio"
+                      aria-checked={journey.speed === sp}
+                      onClick={() => journey.setSpeed(sp)}
+                      className={`rounded-md px-2 py-1 font-mono text-xs ${journey.speed === sp ? "bg-muted font-semibold" : "text-muted-foreground hover:text-foreground"}`}
+                    >
+                      ×{String(sp).replace(".", ",")}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
-              <span className="hidden px-1 font-mono text-xs text-muted-foreground sm:inline">
-                {index + 1}/{steps.length}
-              </span>
-            </div>
+            ) : (
+              <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-border bg-card/95 p-1.5 shadow-panel">
+                <button
+                  type="button"
+                  onClick={() => player.go(0)}
+                  className="rounded-lg p-2 hover:bg-muted"
+                  aria-label="Début (Origine)"
+                  title="Début · Origine"
+                >
+                  <ChevronFirst className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => player.prev(true)}
+                  className="rounded-lg p-2 hover:bg-muted"
+                  aria-label="Étape clé précédente"
+                  title="Étape clé précédente · Maj + ←"
+                >
+                  <SkipBack className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => player.prev()}
+                  className="rounded-lg p-2 hover:bg-muted"
+                  aria-label="Pas précédent"
+                  title="Pas précédent · ←"
+                >
+                  <StepBack className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={player.toggle}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                  aria-label={player.playing ? "Pause" : "Lecture"}
+                  title="Lecture / pause · Espace"
+                >
+                  {player.playing ? <Pause className="size-4" /> : <Play className="size-4" />}
+                  {player.playing ? "Pause" : index === 0 ? "Lancer" : "Lecture"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => player.next()}
+                  className="rounded-lg p-2 hover:bg-muted"
+                  aria-label="Pas suivant"
+                  title="Pas suivant · →"
+                >
+                  <StepForward className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => player.next(true)}
+                  className="rounded-lg p-2 hover:bg-muted"
+                  aria-label="Étape clé suivante"
+                  title="Étape clé suivante · Maj + →"
+                >
+                  <SkipForward className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => player.go(player.last)}
+                  className="rounded-lg p-2 hover:bg-muted"
+                  aria-label="Fin"
+                  title="Fin · Fin"
+                >
+                  <ChevronLast className="size-4" />
+                </button>
+                <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
+                <div role="radiogroup" aria-label="Vitesse" className="hidden sm:flex">
+                  {SPEEDS.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      role="radio"
+                      aria-checked={player.speed === s}
+                      onClick={() => player.setSpeed(s)}
+                      className={`rounded-md px-2 py-1 font-mono text-xs ${player.speed === s ? "bg-muted font-semibold" : "text-muted-foreground hover:text-foreground"}`}
+                    >
+                      ×{String(s).replace(".", ",")}
+                    </button>
+                  ))}
+                </div>
+                <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
+                <span className="hidden px-1 font-mono text-xs text-muted-foreground sm:inline">
+                  {index + 1}/{steps.length}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </main>

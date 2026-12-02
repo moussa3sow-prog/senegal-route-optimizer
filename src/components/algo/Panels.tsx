@@ -8,7 +8,15 @@ import { city, fmtD, type Algo } from "./scenario";
 const SHORT_ID = (id: string) => id.toUpperCase();
 
 /** The binary heap as a tree (index i has children 2i+1, 2i+2). Stale entries are greyed: lazy deletion made visible. */
-export function HeapTree({ step, popped }: { step: Step; popped: string | null }) {
+export function HeapTree({
+  step,
+  popped,
+  fmt = fmtD,
+}: {
+  step: Step;
+  popped: string | null;
+  fmt?: (n: number | undefined) => string;
+}) {
   const heap = step.heap;
   const settled = new Set(step.settled);
   const MAX = 15;
@@ -89,7 +97,7 @@ export function HeapTree({ step, popped }: { step: Step; popped: string | null }
                 textAnchor="middle"
                 className={`font-mono text-[9px] ${stale ? "fill-muted-foreground" : root ? "fill-white" : "fill-foreground"}`}
               >
-                {fmtD(e.key)}
+                {fmt(e.key)}
               </text>
             </g>
           );
@@ -111,11 +119,15 @@ export function DistTable({
   index,
   algo,
   target,
+  fmt = fmtD,
+  unit = "FCFA",
 }: {
   steps: Step[];
   index: number;
   algo: Algo;
   target: string;
+  fmt?: (n: number | undefined) => string;
+  unit?: string;
 }) {
   const step = steps[index]!;
   const history: Record<string, number[]> = {};
@@ -139,7 +151,7 @@ export function DistTable({
       <thead>
         <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
           <th className="py-1.5 pr-2 font-semibold">Sommet</th>
-          <th className="py-1.5 pr-2 font-semibold">d[u] (FCFA)</th>
+          <th className="py-1.5 pr-2 font-semibold">d[u] ({unit})</th>
           <th className="py-1.5 font-semibold">π[u]</th>
         </tr>
       </thead>
@@ -177,13 +189,13 @@ export function DistTable({
                     <s className="text-muted-foreground/70">∞</s>
                     {hist.slice(0, -1).map((v, i) => (
                       <s key={i} className="text-muted-foreground/70">
-                        {fmtD(v)}
+                        {fmt(v)}
                       </s>
                     ))}
                     <span
                       className={`font-semibold ${settled ? "text-success" : (hist[hist.length - 1] ?? 0) < 0 ? "text-destructive" : ""}`}
                     >
-                      {fmtD(hist[hist.length - 1])}
+                      {fmt(hist[hist.length - 1])}
                     </span>
                   </span>
                 )}

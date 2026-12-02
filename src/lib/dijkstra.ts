@@ -120,9 +120,11 @@ export function pathTo(result: DijkstraResult, source: string, target: string): 
   return { nodes, arcs, cost };
 }
 
-const sameNodes = (a: string[], b: string[]) => a.length === b.length && a.every((n, i) => n === b[i]);
+const sameNodes = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((n, i) => n === b[i]);
 /** Two paths are the same only if they use the same arcs: two parallel roads between the same cities are two paths. */
-const sameArcs = (a: Arc[], b: Arc[]) => a.length === b.length && a.every((arc, i) => arc.id === b[i]!.id);
+const sameArcs = (a: Arc[], b: Arc[]) =>
+  a.length === b.length && a.every((arc, i) => arc.id === b[i]!.id);
 
 /** Yen's algorithm: the k cheapest loopless paths, cheapest first. Each spur search is a Dijkstra run. */
 export function kShortestPaths(graph: Graph, source: string, target: string, k: number): Path[] {
@@ -141,7 +143,12 @@ export function kShortestPaths(graph: Graph, source: string, target: string, k: 
       const blockedArcs = new Set<string>();
       for (const p of found) {
         const next = p.arcs[j];
-        if (next && sameNodes(p.nodes.slice(0, j + 1), rootNodes) && sameArcs(p.arcs.slice(0, j), rootArcs)) blockedArcs.add(next.id);
+        if (
+          next &&
+          sameNodes(p.nodes.slice(0, j + 1), rootNodes) &&
+          sameArcs(p.arcs.slice(0, j), rootArcs)
+        )
+          blockedArcs.add(next.id);
       }
       const blockedNodes = new Set(rootNodes.slice(0, -1));
 

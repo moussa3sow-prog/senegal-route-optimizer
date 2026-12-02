@@ -9,7 +9,7 @@ import { GeoJSON, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } f
 import basemap from "@/data/basemap.json";
 import { EDGES, ENTITIES, HUBS, VEHICLES } from "@/data/network";
 
-import { edgeLine, pathLine, sliceLine, type LatLng } from "./geometry";
+import { sliceLine, useRoadLines, type LatLng } from "./geometry";
 import type { LogisticsMapProps } from "./types";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -69,40 +69,31 @@ function NavCamera({ position, follow, focus, focusKey }: { position: LatLng | n
   return null;
 }
 
-export default function LogisticsMap(props: LogisticsMapProps) {
+function Layers(props: LogisticsMapProps) {
+  const { line: edgeLine, path: pathLine } = useRoadLines();
   const { layers, edges, routes, selectedRoute, origin, destination, selected, onSelect, onPickRoute, nav, onPickCandidate } = props;
 
-  const routeLines = useMemo(() => routes.map((r) => pathLine(r.nodes, r.edgeIds)), [routes]);
+  const routeLines = useMemo(() => routes.map((r) => pathLine(r.nodes, r.edgeIds)), [routes, pathLine]);
   const activeLine = routeLines[selectedRoute] ?? [];
-  const fitKey = `${origin}>${destination}:${routes[selectedRoute]?.nodes.join("-") ?? ""}`;
+  const fitKey = `${origin}>${destination}:${routes[selectedRoute]?.edgeIds.join("-") ?? ""}`;
 
   const navKey = nav ? `${nav.nodes.join("-")}|${nav.edgeIds.join(",")}` : "";
   const navLine = useMemo(() => (nav ? pathLine(nav.nodes, nav.edgeIds) : []), // eslint-disable-next-line react-hooks/exhaustive-deps
-    [navKey]);
+    [navKey, pathLine]);
   const doneLegs = nav?.doneLegs ?? 0;
   const travelled = useMemo(() => (nav ? pathLine(nav.nodes.slice(0, doneLegs + 1), nav.edgeIds.slice(0, doneLegs)) : []), // eslint-disable-next-line react-hooks/exhaustive-deps
-    [navKey, doneLegs]);
+    [navKey, doneLegs, pathLine]);
   const currentLeg = useMemo(() => (nav && nav.edgeIds[doneLegs] ? pathLine(nav.nodes.slice(doneLegs, doneLegs + 2), [nav.edgeIds[doneLegs]!]) : []), // eslint-disable-next-line react-hooks/exhaustive-deps
-    [navKey, doneLegs]);
+    [navKey, doneLegs, pathLine]);
   const doneLine = nav ? [...travelled, ...(nav.t > 0 ? sliceLine(currentLeg, nav.t) : [])] : [];
   const startHub = nav ? HUBS.find((h) => h.id === nav.nodes[0]) : undefined;
   const truckPosition: LatLng | null = nav ? (doneLine[doneLine.length - 1] ?? navLine[0] ?? (startHub ? [startHub.lat, startHub.lng] : null)) : null;
   const focus = useMemo(() => (nav ? nav.candidates.flatMap((c) => edgeLine(c.edgeId)) : []), // eslint-disable-next-line react-hooks/exhaustive-deps
-    [nav?.viewKey, nav?.candidates.length]);
+    [nav?.viewKey, nav?.candidates.length, edgeLine]);
   const isSelected = (kind: string, id: string) => selected?.kind === kind && selected.id === id;
 
   return (
-    <MapContainer center={[14.5, -16.4]} zoom={8} minZoom={6} className="h-full w-full al-map" zoomControl={false}>
-      {/* Embedded outline of Senegal and its neighbours: the map stays readable with no network. */}
-      <GeoJSON
-        data={basemap as GeoJSON.FeatureCollection}
-        style={(f) => ({ className: `al-land al-land--${String(f?.properties?.code ?? "xx").toLowerCase()}`, fillOpacity: 1 })}
-        interactive={false}
-      />
-      <TileLayer
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-      />
+    <>
       {nav ? <NavCamera position={truckPosition} follow={nav.follow} focus={focus} focusKey={nav.viewKey} /> : <FitRoute line={activeLine} fitKey={fitKey} />}
 
       {layers.reseau &&
@@ -121,7 +112,7 @@ export default function LogisticsMap(props: LogisticsMapProps) {
       {routeLines.map((line, i) =>
         nav || i === selectedRoute ? null : (
           <Polyline
-            key={`alt-${i}-${routes[i]?.nodes.join("-")}`}
+            key={`alt-${i}-${routes[i]?.edgeIds.join("-")}`}
             positions={line}
             pathOptions={{ className: `st-route st-route--${i} st-route--dim` }}
             eventHandlers={{ click: () => onPickRoute(i) }}
@@ -216,6 +207,24 @@ export default function LogisticsMap(props: LogisticsMapProps) {
           </Tooltip>
         </Marker>
       )}
+    </>
+  );
+}
+
+export default function LogisticsMap(props: LogisticsMapProps) {
+  return (
+    <MapContainer center={[14.5, -16.4]} zoom={8} minZoom={6} className="h-full w-full al-map" zoomControl={false}>
+      {/* Embedded outline of Senegal and its neighbours: the map stays readable with no network. */}
+      <GeoJSON
+        data={basemap as GeoJSON.FeatureCollection}
+        style={(f) => ({ className: `al-land al-land--${String(f?.properties?.code ?? "xx").toLowerCase()}`, fillOpacity: 1 })}
+        interactive={false}
+      />
+      <TileLayer
+        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+      />
+      <Layers {...props} />
     </MapContainer>
   );
 }
