@@ -28,7 +28,7 @@ Sans internet, la carte reste lisible : le contour du Sénégal et des pays vois
 
 Un seul voyage, raconté en trois actes (écran « Voir l'algorithme »).
 
-1. **Acte 1 · L'aller** (touche `1`). Dakar → Kaolack au moindre coût. Dès Dakar, deux sorties : la RN1 gratuite par Rufisque ou l'autoroute à péage. Dijkstra (`Espace`) part de Dakar ; chaque ville extraite reçoit un cadenas. Résultat : 104 900 FCFA par les nationales puis la nouvelle autoroute Mbour–Fatick–Kaolack. Touche `G` : la carte se redresse en graphe, comme au tableau.
+1. **Acte 1 · L'aller** (touche `1`). Dakar → Kaolack au moindre coût. Dès Dakar, deux sorties : la RN1 gratuite par Rufisque ou l'autoroute à péage. Dijkstra (`Espace`) part de Dakar ; chaque ville extraite reçoit un cadenas. Résultat : 104 900 FCFA par les nationales puis la nouvelle autoroute Mbour–Fatick–Kaolack. Touche `G` : la carte se redresse en graphe, comme au tableau. À la fin, on remonte les π de Kaolack vers Dakar, un arc à la fois : le chemin retenu se dessine en bleu, la caméra zoome dessus et le reste de l'arbre s'estompe. En acte 3 (zone 2), le chemin rendu par Dijkstra apparaît en orange avec l'écart trouvé par Bellman-Ford.
 2. **Acte 2 · L'imprévu** (touche `2`). Critère durée : le plan le plus rapide prend les autoroutes (départ 06 h 30, arrivée prévue 09 h 26). À 08 h 20, un accident bloque l'autoroute entre Fatick et Kaolack jusqu'à 11 h 00 (touche `A` pour y aller directement). Pas de demi-tour : à Fatick, Dijkstra est relancé, animé, avec arrêt anticipé dès que Kaolack est extrait. L'autoroute bloquée pèse attente + trajet. Nouveau plan par la N1 : arrivée 09 h 56. Un camion fantôme garde l'ancien plan et arrive à 11 h 29 : **1 h 33 gagnées**.
 3. **Acte 3 · Le retour** (touche `3`). Le camion rentre à vide. Baol Agro (fictif) paie pour transporter de l'arachide **de Diourbel vers Fatick** : dans ce sens seulement, le poids de l'arc devient transport − recette.
    - Recette ≤ 36 404 FCFA : les deux algorithmes sont d'accord (104 900 FCFA).
@@ -62,6 +62,7 @@ Les tracés des routes ajoutées sont **schématiques** (ils suivent la route pa
 | `1` / `2` / `3` | acte 1 / acte 2 / acte 3 |
 | `A` | (acte 2) avancer l'horloge juste avant l'alerte |
 | `G` | vue graphe ↔ carte |
+| `F` | plein écran (masque la barre latérale, la carte prend la place) |
 | `E` | (acte 3) aller à l'erreur de Dijkstra |
 
 ## Choix techniques

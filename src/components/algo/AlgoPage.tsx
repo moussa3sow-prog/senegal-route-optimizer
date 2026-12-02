@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   ChevronFirst,
   ChevronLast,
+  Maximize2,
+  Minimize2,
   Network,
   Pause,
   Play,
@@ -16,7 +18,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AppShell } from "@/components/AppShell";
 import { FREIGHT_OFFER } from "@/data/network";
 import { fmtFcfa } from "@/lib/routing";
-import type { Step } from "@/lib/trace";
+import { withBacktrack, type Step } from "@/lib/trace";
 
 import { clock as clockLabel, useJourney } from "./journey";
 import { JourneyPanel, journeySentence } from "./JourneyPanels";
@@ -99,13 +101,34 @@ export function AlgoPage() {
   const [revenue, setRevenue] = useState(FREIGHT_OFFER.revenue);
   const [graphView, setGraphView] = useState(false);
   const [graphT, setGraphT] = useState(0);
+  // Presentation mode: hides the app sidebar and asks the browser for full screen, so the map gets the room.
+  const [focus, setFocus] = useState(false);
+  const toggleFocus = useCallback(() => {
+    setFocus((f) => {
+      const next = !f;
+      try {
+        if (next && !document.fullscreenElement) void document.documentElement.requestFullscreen();
+        if (!next && document.fullscreenElement) void document.exitFullscreen();
+      } catch {
+        /* full screen refused (iframe, old browser): the layout change alone still helps */
+      }
+      return next;
+    });
+  }, []);
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setFocus(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
 
   const { origin, destination } = ACTS[act];
   const rev = act === "retour" ? revenue : 0;
   const run = useMemo(() => runBoth(act, rev), [act, rev]);
   const limits = useMemo(() => thresholds(), []);
   const trace = algo === "dijkstra" ? run.dijkstra : run.bellmanFord;
-  const steps = trace.steps;
+  const steps = useMemo(() => withBacktrack(trace, destination), [trace, destination]);
 
   const dur = useCallback((s: Step) => durationOf(s, algo), [algo]);
   const player = usePlayer(steps, dur, isMilestone, `${act}|${algo}|${rev}`);
@@ -185,6 +208,7 @@ export function AlgoPage() {
       else if (e.key === "Home") player.go(0);
       else if (e.key === "End") player.go(player.last);
       else if (e.key.toLowerCase() === "g") setGraphView((v) => !v);
+      else if (e.key.toLowerCase() === "f") toggleFocus();
       else if (e.key.toLowerCase() === "d") setAlgo("dijkstra");
       else if (e.key.toLowerCase() === "b") setAlgo("bellman-ford");
       else if (e.key === "1") setAct("aller");
@@ -196,11 +220,9 @@ export function AlgoPage() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const atEnd =
-    ["finish", "no-cycle", "cycle"].includes(step.kind) ||
-    (step.kind === "early-stop" && index === player.last);
-  const finalPath = algo === "dijkstra" ? run.dPath : run.bfPath;
-  const pathArcs = atEnd && finalPath ? finalPath.arcs.map((a) => a.id) : null;
+  // The path appears while it is read (π followed back from the target), then stays highlighted.
+  const pathArcs = step.pathArcs ?? null;
+  const routeDone = step.kind === "route";
   const cycle = step.kind === "cycle" ? (step.cycle ?? null) : null;
   const cycleGain = useMemo(() => {
     const c = run.bellmanFord.negativeCycle;
@@ -220,7 +242,15 @@ export function AlgoPage() {
     : run.dPath && run.bfPath && run.bfPath.cost < run.dPath.cost
       ? 2
       : 1;
-  const sentence = narrate(step, trace, destination);
+  // Act 3, zone 2: Dijkstra reads a path that is not the cheapest. The ending must say so.
+  const wrongRoute = routeDone && algo === "dijkstra" && zone === 2 && run.bfPath !== null;
+  const sentence =
+    (wrongRoute
+      ? narrate(step, trace, destination).replace("Chemin retenu", "Chemin rendu par Dijkstra")
+      : narrate(step, trace, destination)) +
+    (wrongRoute
+      ? ` Mais Bellman-Ford trouve ${fmtD(run.bfPath!.cost)} : à cause de l'arc négatif, Dijkstra n'a pas rendu le plus court chemin.`
+      : "");
   const V = run.graph.nodes.length;
   const E = run.graph.arcs.length;
   const max = 60000;
@@ -249,6 +279,7 @@ export function AlgoPage() {
 
   return (
     <AppShell
+      collapsed={focus}
       title="Voir l'algorithme"
       subtitle={`${ACTS[act].label} · ${city(origin)} → ${city(destination)} · critère ${isJourney ? "durée" : "coût"}, camion CAM-01`}
     >
@@ -479,6 +510,7 @@ export function AlgoPage() {
                     }
                     target={journey.sc.destination}
                     graphT={graphT}
+                    view={graphView ? 1 : 0}
                     pathArcs={null}
                     freight={null}
                     cycle={null}
@@ -496,7 +528,16 @@ export function AlgoPage() {
                     origin={origin}
                     target={destination}
                     graphT={graphT}
+                    view={graphView ? 1 : 0}
                     pathArcs={pathArcs}
+                    routeWarn={wrongRoute}
+                    routeLabel={
+                      !routeDone
+                        ? null
+                        : wrongRoute
+                          ? `Dijkstra · ${fmtD(trace.dist[destination])} FCFA · pas optimal`
+                          : `Chemin retenu · ${fmtD(trace.dist[destination])} FCFA`
+                    }
                     freight={
                       act === "retour" ? { from: FREIGHT_OFFER.from, to: FREIGHT_OFFER.to } : null
                     }
@@ -557,6 +598,10 @@ export function AlgoPage() {
                 <li className="flex items-center gap-1.5">
                   <span className="h-0.5 w-4 rounded-full bg-success" /> arbre des π
                 </li>
+                <li className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-4 rounded-full bg-primary ring-2 ring-card" /> chemin
+                  retenu
+                </li>
                 {act === "retour" && (
                   <li className="flex items-center gap-1.5">
                     <span className="h-0.5 w-4 rounded-full bg-destructive" /> arc du fret
@@ -564,21 +609,38 @@ export function AlgoPage() {
                 )}
               </ul>
             )}
-            <button
-              type="button"
-              onClick={() => setGraphView((v) => !v)}
-              aria-pressed={graphView}
-              className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold shadow-panel ${graphView ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
-            >
-              <Network className="size-3.5" /> {graphView ? "Revenir à la carte" : "Vue graphe"}{" "}
-              <span className="font-mono opacity-70">G</span>
-            </button>
+            <div className="pointer-events-auto flex gap-2">
+              <button
+                type="button"
+                onClick={toggleFocus}
+                aria-pressed={focus}
+                title={focus ? "Quitter le plein écran (F)" : "Plein écran (F)"}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold shadow-panel ${focus ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
+              >
+                {focus ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                <span className="sr-only">{focus ? "Quitter le plein écran" : "Plein écran"}</span>
+                <span className="font-mono opacity-70">F</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setGraphView((v) => !v)}
+                aria-pressed={graphView}
+                title={graphView ? "Revenir à la carte (G)" : "Vue graphe, comme au tableau (G)"}
+                className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold shadow-panel ${graphView ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
+              >
+                <Network className="size-3.5" />
+                <span className={focus ? "" : "sr-only"}>
+                  {graphView ? "Revenir à la carte" : "Vue graphe"}
+                </span>
+                <span className="font-mono opacity-70">G</span>
+              </button>
+            </div>
           </div>
 
           <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-col items-center gap-2">
             <p
               aria-live="polite"
-              className={`pointer-events-auto max-w-3xl rounded-xl border px-4 py-3 text-center text-[15px] font-medium leading-snug shadow-panel ${isJourney ? (journey.phase === "alert" ? "border-destructive bg-card text-destructive" : journey.phase === "done" ? "border-success bg-success-soft text-success" : "border-border bg-card/95") : step.kind === "blocked-settled" && step.after! < step.before! ? "border-warning bg-warning-soft text-warning-foreground" : step.kind === "cycle" ? "border-destructive bg-card text-destructive" : "border-border bg-card/95"}`}
+              className={`pointer-events-auto max-w-3xl rounded-xl border px-4 py-3 text-center text-[15px] font-medium leading-snug shadow-panel ${isJourney ? (journey.phase === "alert" ? "border-destructive bg-card text-destructive" : journey.phase === "done" ? "border-success bg-success-soft text-success" : "border-border bg-card/95") : step.kind === "blocked-settled" && step.after! < step.before! ? "border-warning bg-warning-soft text-warning-foreground" : step.kind === "cycle" ? "border-destructive bg-card text-destructive" : wrongRoute ? "border-warning bg-warning-soft text-warning-foreground" : routeDone ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card/95"}`}
             >
               {isJourney ? journeySentence(journey) : sentence}
             </p>

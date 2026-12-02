@@ -253,8 +253,27 @@
 .al-land--gm { fill: oklch(0.935 0.016 90); }
 .al-map.leaflet-container { background: oklch(0.955 0.012 230); }
 .al-edge { stroke: var(--navy); stroke-opacity: 0.32; stroke-width: 3.5; fill: none; stroke-linecap: round; transition: stroke 0.3s, stroke-width 0.3s, stroke-opacity 0.3s; }
+/* Motorways: a darker, wider line so the jury tells them from national roads at a glance. */
+.al-edge--toll { stroke-opacity: 0.55; stroke-width: 4.5; }
 .al-edge--tree { stroke: var(--success); stroke-opacity: 0.85; stroke-width: 5; }
-.al-edge--path { stroke: var(--primary); stroke-opacity: 1; stroke-width: 7.5; }
+/* While the path is read, everything else steps back so the chosen route is the only strong line. */
+.al-edge--muted { stroke-opacity: 0.18; }
+.al-edge--tree.al-edge--muted { stroke-opacity: 0.4; stroke-width: 4; }
+/* The chosen route: white casing under a thick primary line, drawn above the tree. */
+.al-route { fill: none; stroke: var(--primary); stroke-width: 9; stroke-opacity: 1; stroke-linecap: round; stroke-linejoin: round; animation: al-route-in 0.6s ease-out; }
+.al-route--casing { stroke: var(--card); stroke-width: 16; animation: none; }
+@keyframes al-route-in { from { stroke-opacity: 0.25; stroke-width: 14; } }
+.al-node--route .al-dot { box-shadow: 0 0 0 4px var(--card), 0 0 0 7px var(--primary); }
+/* Badge under the destination once the path is read. */
+.al-route-badge { position: absolute; transform: translate(-50%, 34px); white-space: nowrap; pointer-events: none; background: var(--primary); color: var(--primary-foreground); font-family: var(--font-mono); font-size: 13px; font-weight: 700; padding: 6px 10px; border-radius: 8px; box-shadow: 0 6px 18px oklch(0 0 0 / 0.25); animation: al-badge-in 0.5s ease-out; }
+.al-route-badge::after { content: ""; position: absolute; left: 50%; top: -6px; transform: translateX(-50%); border: 6px solid transparent; border-top: 0; border-bottom-color: var(--primary); }
+/* Destination on the west coast (Dakar): the badge opens towards the land, not off the screen. */
+.al-route-badge--east { transform: translate(-22px, 34px); animation: none; }
+.al-route-badge--east::after { left: 22px; }
+.al-route--warn { stroke: var(--warning); }
+.al-route-badge--warn { background: var(--warning-soft); color: var(--warning-foreground); border: 2px solid var(--warning); }
+.al-route-badge--warn::after { border-bottom-color: var(--warning); }
+@keyframes al-badge-in { from { opacity: 0; transform: translate(-50%, 48px); } }
 .al-edge--freight { stroke: var(--destructive); stroke-opacity: 0.9; stroke-width: 5; stroke-dasharray: 10 7; }
 .al-edge--cycle { stroke: var(--destructive); stroke-opacity: 1; stroke-width: 7; stroke-dasharray: 14 10; animation: al-cycle 0.9s linear infinite; }
 @keyframes al-cycle { to { stroke-dashoffset: -48; } }
@@ -295,9 +314,7 @@
 .al-w { font-family: var(--font-mono); font-size: 11px; font-weight: 600; background: var(--card); border: 1px solid var(--border); border-radius: 5px; padding: 0 4px; color: var(--navy); white-space: nowrap; }
 .al-w--pair { display: flex; flex-direction: column; gap: 1px; padding: 2px 5px; }
 .al-w--neg { color: var(--destructive); font-weight: 800; }
-@media (prefers-reduced-motion: reduce) { .al-pulse, .al-ghost, .al-edge--cycle, .al-node--cycle .al-dot { animation: none; stroke-dashoffset: 0; } }
-/* Motorways: a darker, wider line so the jury tells them from national roads at a glance. */
-.al-edge--toll { stroke-opacity: 0.55; stroke-width: 4.5; }
+@media (prefers-reduced-motion: reduce) { .al-pulse, .al-ghost, .al-edge--cycle, .al-node--cycle .al-dot, .al-route, .al-route-badge { animation: none; stroke-dashoffset: 0; } }
 .al-w--toll { border-color: var(--navy); }
 .al-node--plain .al-dot { background: var(--navy); width: 16px; height: 16px; border-width: 2px; }
 .al-node--plain { transform: translate(-8px, -8px); }

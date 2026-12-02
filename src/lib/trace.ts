@@ -32,7 +32,11 @@ export type StepKind =
   | "early-stop"
   | "check"
   | "cycle"
-  | "no-cycle";
+  | "no-cycle"
+  /** Reading the path: one π pointer followed backwards from the target. */
+  | "backtrack"
+  /** Path fully read, from source to target. */
+  | "route";
 
 export type Step = {
   kind: StepKind;
@@ -51,6 +55,8 @@ export type Step = {
   counters: Counters;
   /** Vertices of a detected negative cycle, in travel order. */
   cycle?: string[];
+  /** Arc ids of the path read so far by following π back from the target (backtrack / route steps). */
+  pathArcs?: string[];
 };
 
 export type Trace = {
@@ -347,3 +353,30 @@ export const bounds = (V: number, E: number) => ({
   dijkstraArray: V * V,
   bellmanFord: V * E,
 });
+
+/**
+ * The last part of the lecture: the path is read by following π back from the target, one arc
+ * at a time, then put back in travel order. Appended to a finished trace; nothing is recomputed.
+ * Returns the steps unchanged when the target is unreachable or a negative cycle was found.
+ */
+export function withBacktrack(trace: Trace, target: string): Step[] {
+  const last = trace.steps[trace.steps.length - 1];
+  if (!last || trace.negativeCycle || !Number.isFinite(trace.dist[target] ?? Infinity))
+    return trace.steps;
+  const extra: Step[] = [];
+  const arcs: string[] = [];
+  let u = target;
+  const seen = new Set<string>();
+  while (u !== trace.source) {
+    const arc = trace.prev[u];
+    if (!arc || seen.has(u)) return trace.steps;
+    seen.add(u);
+    arcs.unshift(arc.id);
+    extra.push({ ...last, kind: "backtrack", node: u, arc, pathArcs: [...arcs] });
+    u = arc.from;
+  }
+  const { arc: _arc, ...rest } = last;
+  void _arc;
+  extra.push({ ...rest, kind: "route", node: target, pathArcs: [...arcs] });
+  return [...trace.steps, ...extra];
+}

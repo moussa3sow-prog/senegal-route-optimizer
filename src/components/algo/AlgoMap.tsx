@@ -30,8 +30,14 @@ export type AlgoMapProps = {
   target: string;
   /** 0 = real map, 1 = abstract graph as drawn on the board. */
   graphT: number;
-  /** Arc ids of the path to highlight (end of the run). */
+  /** Layout the camera frames: 0 = real map, 1 = board graph (graphT animates towards it). */
+  view?: 0 | 1;
+  /** Arc ids of the path read so far (π followed back from the target), highlighted on top. */
   pathArcs: string[] | null;
+  /** Badge shown at the target once the whole path is read. */
+  routeLabel?: string | null;
+  /** The path read is not the cheapest one (Dijkstra with a negative arc): warning colours. */
+  routeWarn?: boolean;
   freight: { from: string; to: string } | null;
   cycle: string[] | null;
   unit?: "fcfa" | "min";
@@ -109,17 +115,48 @@ function Pulse({ line, kind, ms }: { line: LatLng[]; kind: string; ms: number })
   return null;
 }
 
-function FitNetwork() {
+/**
+ * Frames the network in the part of the map that is really visible: the legend covers the top and
+ * the narration + player cover the bottom, so the padding is uneven. Refits when the view changes
+ * (map / board graph) and whenever the container is resized (full screen, window, projector).
+ */
+function FitNetwork({ view, focus }: { view: 0 | 1; focus: LatLng[] | null }) {
   const map = useMap();
+  const focusKey = focus ? focus.map((p) => p.join()).join(";") : "";
   useEffect(() => {
-    // Frame both the real places and the board layout, so the morph never leaves the screen.
-    map.fitBounds(
-      L.latLngBounds([...HUBS.map((h) => [h.lat, h.lng] as LatLng), ...Object.values(BOARD)]),
-      {
-        padding: [50, 50],
-      },
-    );
-  }, [map]);
+    // Whole network during the run; once the path is read, the camera closes in on it.
+    const pts =
+      focus && focus.length > 1
+        ? focus
+        : view === 1
+          ? Object.values(BOARD)
+          : HUBS.map((h) => [h.lat, h.lng] as LatLng);
+    const fit = (animate: boolean) => {
+      const h = map.getSize().y;
+      map.flyToBounds(L.latLngBounds(pts), {
+        paddingTopLeft: [focus ? 170 : 30, Math.min(focus ? 120 : 90, h * 0.13)],
+        paddingBottomRight: [focus ? 170 : 30, Math.min(focus ? 200 : 170, h * 0.24)],
+        animate,
+        duration: focus ? 1.4 : 1.1,
+      });
+    };
+    fit(true);
+    const el = map.getContainer();
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        map.invalidateSize({ animate: false });
+        fit(false);
+      });
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, view, focusKey]);
   return null;
 }
 
@@ -178,6 +215,8 @@ function Layers(props: AlgoMapProps) {
     freight,
     cycle,
     journey,
+    routeLabel,
+    routeWarn,
   } = props;
   const fmt = props.unit === "min" ? fmtMin : fmtD;
   const showValues = props.showValues ?? true;
@@ -195,11 +234,17 @@ function Layers(props: AlgoMapProps) {
 
   // Arcs of the current shortest-path tree (the π pointers).
   const treeEdges = new Set(Object.values(step.prev).flatMap((a) => (a ? [a.edgeId] : [])));
-  const pathEdges = new Set(
-    (pathArcs ?? [])
-      .map((id) => graph.arcs.find((a) => a.id === id)?.edgeId)
-      .filter(Boolean) as string[],
+  const routeArcs = (pathArcs ?? [])
+    .map((id) => graph.arcs.find((a) => a.id === id))
+    .filter((a): a is NonNullable<typeof a> => Boolean(a));
+  const routeNodes = routeArcs.length ? [routeArcs[0]!.from, ...routeArcs.map((a) => a.to)] : [];
+  const routeEdgeIds = routeArcs.map((a) => a.edgeId);
+  const routeLine = useMemo(
+    () => (routeNodes.length > 1 ? path(routeNodes, routeEdgeIds) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [routeNodes.join(), routeEdgeIds.join(), path],
   );
+  const reading = routeArcs.length > 0;
   const cycleEdges = new Set<string>();
   if (cycle) {
     cycle.forEach((u, i) => {
@@ -246,7 +291,7 @@ function Layers(props: AlgoMapProps) {
         const cls = [
           "al-edge",
           !hideTree && treeEdges.has(e.id) ? "al-edge--tree" : "",
-          pathEdges.has(e.id) ? "al-edge--path" : "",
+          reading ? "al-edge--muted" : "",
           e.id === freightEdge ? "al-edge--freight" : "",
           cycleEdges.has(e.id) ? "al-edge--cycle" : "",
           e.toll > 0 ? "al-edge--toll" : "",
@@ -259,6 +304,27 @@ function Layers(props: AlgoMapProps) {
           />
         );
       })}
+
+      <FitNetwork view={props.view ?? 0} focus={routeLabel && graphT === 0 ? routeLine : null} />
+
+      {/* The path being read: a white casing, then the line, drawn above the π tree. */}
+      {routeLine.length > 1 && (
+        <>
+          <Polyline
+            key={`rc-${pathArcs!.join()}`}
+            positions={routeLine}
+            pathOptions={{ className: "al-route al-route--casing", interactive: false }}
+          />
+          <Polyline
+            key={`r-${pathArcs!.join()}`}
+            positions={routeLine}
+            pathOptions={{
+              className: `al-route${routeWarn ? " al-route--warn" : ""}`,
+              interactive: false,
+            }}
+          />
+        </>
+      )}
 
       {journey?.oldPlan && (
         <Polyline
@@ -371,7 +437,8 @@ function Layers(props: AlgoMapProps) {
             ? `<s class="al-old">${fmt(step.before)}</s>`
             : "";
         const role =
-          h.id === origin ? " al-node--source" : h.id === target ? " al-node--target" : "";
+          (h.id === origin ? " al-node--source" : h.id === target ? " al-node--target" : "") +
+          (routeNodes.includes(h.id) ? " al-node--route" : "");
         const value = showValues ? `<span class="al-d">${struck}${fmt(d)}</span>${ghost}` : "";
         const html = `<div class="al-node al-node--side-${LABEL_SIDE[h.id] ?? "right"} al-node--${state}${isCurrent && showValues ? " al-node--current" : ""}${inCycle ? " al-node--cycle" : ""}${role}">
           <span class="al-dot">${showValues && isSettled ? LOCK : ""}</span>
@@ -387,6 +454,17 @@ function Layers(props: AlgoMapProps) {
           />
         );
       })}
+
+      {routeLabel && (
+        <Marker
+          position={hubAt(target, graphT)}
+          interactive={false}
+          zIndexOffset={2000}
+          icon={divIcon(
+            `<div class="al-route-badge${routeWarn ? " al-route-badge--warn" : ""}${LABEL_SIDE[target] === "left" ? " al-route-badge--east" : ""}">${routeLabel}</div>`,
+          )}
+        />
+      )}
 
       {journey?.trucks.map((t) => {
         const leg = path([t.nodes[t.leg]!, t.nodes[t.leg + 1]!], [t.edgeIds[t.leg]!]);
@@ -420,7 +498,6 @@ export default function AlgoMap(props: AlgoMapProps) {
       zoomControl={false}
       attributionControl={graphT < 0.5}
     >
-      <FitNetwork />
       <GeoJSON
         data={basemap as GeoJSON.FeatureCollection}
         style={(f) => ({

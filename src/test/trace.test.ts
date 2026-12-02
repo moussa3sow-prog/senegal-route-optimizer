@@ -166,3 +166,28 @@ describe("Multigraphe et navigation", () => {
     expect(open.every((x) => x.backtrack)).toBe(true);
   });
 });
+
+describe("withBacktrack", () => {
+  it("reads the path from the target back to the source, then gives it in travel order", async () => {
+    const { withBacktrack } = await import("@/lib/trace");
+    const { runBoth, ACTS } = await import("@/components/algo/scenario");
+    const run = runBoth("aller", 0);
+    const target = ACTS.aller.destination;
+    const steps = withBacktrack(run.dijkstra, target);
+    const extra = steps.slice(run.dijkstra.steps.length);
+    const expected = run.dPath!.arcs.map((a) => a.id);
+    // one step per arc, starting at the target, then the full route
+    expect(extra.map((s) => s.kind)).toEqual([...expected.map(() => "backtrack"), "route"]);
+    expect(extra[0]!.node).toBe(target);
+    expect(extra[0]!.pathArcs).toEqual([expected[expected.length - 1]]);
+    expect(extra[extra.length - 1]!.pathArcs).toEqual(expected);
+  });
+
+  it("adds nothing when a negative cycle was found", async () => {
+    const { withBacktrack } = await import("@/lib/trace");
+    const { runBoth, ACTS } = await import("@/components/algo/scenario");
+    const run = runBoth("retour", 60000);
+    expect(run.bellmanFord.negativeCycle).not.toBeNull();
+    expect(withBacktrack(run.bellmanFord, ACTS.retour.destination)).toBe(run.bellmanFord.steps);
+  });
+});

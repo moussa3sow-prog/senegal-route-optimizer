@@ -86,6 +86,18 @@ export const fmtValue = (n: number | undefined) =>
 
 export const fmtD = fmtValue;
 
+/** Cities of the path read so far (source first), from the arcs of a backtrack / route step. */
+export function pathCities(step: Step, trace: Trace): string[] {
+  const ids = step.pathArcs ?? [];
+  const arcs = ids.map((id) => {
+    for (const s of trace.steps) if (s.arc?.id === id) return s.arc;
+    return Object.values(trace.prev).find((a) => a?.id === id);
+  });
+  const first = arcs[0];
+  if (!first) return [];
+  return [city(first.from), ...arcs.map((a) => city(a!.to))];
+}
+
 /** One plain sentence per step, using the vocabulary of the lecture. */
 export function narrate(
   step: Step,
@@ -128,6 +140,10 @@ export function narrate(
       return `Cycle négatif détecté : ${(step.cycle ?? []).map(c).join(" → ")} → ${c(step.cycle?.[0])}. Chaque tour fait baisser le coût : il n'y a plus de plus court chemin.`;
     case "no-cycle":
       return `Aucun arc ne se relâche à la passe de contrôle : pas de cycle négatif. d[${c(target)}] = ${fmtD(trace.dist[target])}.`;
+    case "backtrack":
+      return `Lecture du chemin : π[${c(step.node)}] = ${c(arc?.from)}. On remonte de ${c(step.node)} vers ${c(arc?.from)} (arc de poids ${fmtD(arc?.weight)}).`;
+    case "route":
+      return `Chemin retenu, remis dans le sens du trajet : ${pathCities(step, trace).join(" → ")}. Coût total d[${c(target)}] = ${fmtD(trace.dist[target])}.`;
   }
 }
 
@@ -135,34 +151,48 @@ export function narrate(
 export function durationOf(step: Step, algo: Algo): number {
   switch (step.kind) {
     case "init":
-      return 1400;
+      return 2200;
     case "extract":
-      return 1300;
+      return 1900;
     case "stale":
       return 900;
     case "relax":
-      return algo === "dijkstra" ? 1100 : 520;
+      return algo === "dijkstra" ? 1600 : 1000;
     case "no-improve":
       return algo === "dijkstra" ? 600 : 110;
     case "blocked-settled":
       return step.after! < step.before! ? 4200 : 450;
     case "pass-start":
-      return 500;
+      return 900;
     case "pass-end":
-      return 700;
+      return 1500;
     case "early-stop":
     case "check":
       return 1800;
-    case "cycle":
-    case "no-cycle":
+    case "backtrack":
+      return 1700;
     case "finish":
+      return 2200;
+    case "no-cycle":
+      return 2600;
+    case "cycle":
+    case "route":
       return 0;
   }
 }
 
 /** Big steps for the "coarse" step mode. */
 export const isMilestone = (step: Step) =>
-  ["extract", "finish", "pass-end", "early-stop", "check", "cycle", "no-cycle", "init"].includes(
-    step.kind,
-  ) ||
+  [
+    "extract",
+    "finish",
+    "backtrack",
+    "route",
+    "pass-end",
+    "early-stop",
+    "check",
+    "cycle",
+    "no-cycle",
+    "init",
+  ].includes(step.kind) ||
   (step.kind === "blocked-settled" && step.after! < step.before!);

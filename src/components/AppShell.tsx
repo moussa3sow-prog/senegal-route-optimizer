@@ -12,17 +12,37 @@ function Logo() {
   return (
     <svg viewBox="0 0 64 64" className="size-9 shrink-0" aria-hidden>
       <rect width="64" height="64" rx="14" className="fill-navy-raised" />
-      <path d="M16 44 L28 24 L38 36 L48 18" fill="none" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" className="stroke-primary-foreground" />
+      <path
+        d="M16 44 L28 24 L38 36 L48 18"
+        fill="none"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-primary-foreground"
+      />
       <circle cx="16" cy="44" r="5" className="fill-primary-foreground" />
       <circle cx="48" cy="18" r="5" className="fill-warning" />
     </svg>
   );
 }
 
-export function AppShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+/** `collapsed`: presentation mode, the sidebar is hidden so the content (the map) gets the whole width. */
+export function AppShell({
+  title,
+  subtitle,
+  children,
+  collapsed = false,
+}: {
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+  collapsed?: boolean;
+}) {
   return (
     <div className="flex h-dvh bg-background text-foreground">
-      <aside className="hidden w-60 shrink-0 flex-col bg-navy text-navy-foreground lg:flex">
+      <aside
+        className={`hidden w-60 shrink-0 flex-col bg-navy text-navy-foreground ${collapsed ? "" : "lg:flex"}`}
+      >
         <div className="flex items-center gap-3 px-5 py-5">
           <Logo />
           <div className="min-w-0">
@@ -30,7 +50,10 @@ export function AppShell({ title, subtitle, children }: { title: string; subtitl
             <p className="truncate text-[11px] text-navy-muted">Supervision logistique</p>
           </div>
         </div>
-        <nav aria-label="Navigation principale" className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
+        <nav
+          aria-label="Navigation principale"
+          className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4"
+        >
           {NAV.map(({ label, icon: Icon, to }) => (
             <Link
               key={label}
@@ -69,7 +92,10 @@ export function AppShell({ title, subtitle, children }: { title: string; subtitl
                 </Link>
               ))}
             </nav>
-            <span className="grid size-9 place-items-center rounded-full bg-navy text-xs font-semibold text-navy-foreground" title="Gestionnaire logistique (démo)">
+            <span
+              className="grid size-9 place-items-center rounded-full bg-navy text-xs font-semibold text-navy-foreground"
+              title="Gestionnaire logistique (démo)"
+            >
               GL
             </span>
           </div>

@@ -40,6 +40,11 @@ export function HeapTree({
   }
   return (
     <div>
+      {popped && (
+        <p className="mb-1 font-mono text-[11px] text-success">
+          extraire-min → {SHORT_ID(popped)} sort de la racine, puis tamisage vers le bas
+        </p>
+      )}
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="w-full"
@@ -103,7 +108,28 @@ export function HeapTree({
           );
         })}
       </svg>
-      <p className="mt-1 text-[11px] text-muted-foreground">
+      {/* The same heap as it is really stored: an array, children of i at 2i+1 and 2i+2. */}
+      <div className="mt-2" aria-label="Tas sous forme de tableau">
+        <p className="mb-1 font-mono text-[10px] text-muted-foreground">
+          tableau T[i] · parent(i) = ⌊(i − 1) / 2⌋ · enfants 2i + 1, 2i + 2
+        </p>
+        <div className="flex flex-wrap gap-1">
+          {shown.map((e, i) => {
+            const stale = settled.has(e.node);
+            return (
+              <div
+                key={`a${i}-${e.node}-${e.key}`}
+                className={`min-w-11 rounded-md border px-1.5 py-1 text-center font-mono leading-tight ${stale ? "border-dashed border-muted-foreground/40 bg-muted text-muted-foreground" : i === 0 ? "border-warning bg-warning text-white" : "border-warning/60 bg-warning-soft"}`}
+              >
+                <div className="text-[9px] opacity-70">[{i}]</div>
+                <div className="text-[10px] font-bold">{SHORT_ID(e.node)}</div>
+                <div className="text-[9px]">{fmt(e.key)}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <p className="mt-2 text-[11px] text-muted-foreground">
         {heap.length} entrée{heap.length > 1 ? "s" : ""}
         {heap.length > MAX ? ` (${MAX} affichées)` : ""} · en orange la racine = prochaine
         extraction · en gris pointillé une entrée périmée (ville déjà définitive), ignorée à sa
